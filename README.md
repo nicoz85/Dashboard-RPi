@@ -5,7 +5,7 @@ Una dashboard da scrivania calma e essenziale per un **Raspberry Pi 3 con pannel
 Tre pagine, si cambia con uno swipe o toccando la navigazione in basso:
 
 1. **Home** — orologio grande, data, meteo di Como, prossimi impegni e attività principali.
-2. **Calendario** — agenda di oggi e dei prossimi giorni, festività nazionali italiane incluse (calcolate in locale, Pasqua e Pasquetta comprese, senza bisogno del calendario festività di Google; il santo patrono locale non è incluso). Se sono collegati più calendari, in alto compaiono i pulsanti **Tutti** e uno per ciascun calendario — festività comprese: toccandone uno si vede solo quel calendario (anche nei "Prossimi impegni" della home), e la scelta resta salvata sul dispositivo.
+2. **Calendario** — agenda di oggi e dei prossimi giorni, festività nazionali italiane incluse (calcolate in locale, Pasqua e Pasquetta comprese, senza bisogno del calendario festività di Google; in più Sant'Abbondio (31 agosto, patrono di Como) e Sant'Ambrogio (7 dicembre, patrono di Milano), modificabili in configurazione). Se sono collegati più calendari, in alto compaiono i pulsanti **Tutti** e uno per ciascun calendario — festività comprese: toccandone uno si vede solo quel calendario (anche nei "Prossimi impegni" della home), e la scelta resta salvata sul dispositivo.
 3. **Attività** — lista da fare, con aggiunta, spunta ed eliminazione dal touch.
 
 La grafica è ispirata all'e-ink: fondo grigio carta opaco, mai bianco luminoso, inchiostro morbido, filetti sottili, tipografia grande, un solo accento verde spento. Niente gradienti, ombre o animazioni continue: deve stare tra monitor e tastiera senza illuminare la scrivania o dare fastidio. Dalle 21:30 passa da sola a una modalità notte ancora più attenuata.
@@ -83,6 +83,7 @@ Le impostazioni stanno in `config.json` (copia di `config.example.json`, esclusa
 | `demo_mode` | `true` mostra eventi demo; mettilo a `false` quando colleghi Google |
 | `refresh.weather_minutes` | Ogni quanto aggiornare il meteo (default 30) |
 | `display.auto_home_seconds` | Ritorno automatico alla home dopo inattività (default 120, `0` = mai) |
+| `display.local_holidays` | Festività locali aggiuntive, una per riga con `month`, `day` e `name` (default: Sant'Abbondio 31/8 e Sant'Ambrogio 7/12) |
 | `display.show_italian_holidays` | `true` mostra le festività italiane calcolate in locale (default); mettilo a `false` se usi già il calendario festività di Google, per non vederle doppie |
 | `display.night_mode` | Orari e intensità della modalità notte |
 | `google.calendar_ids` | `["all"]` per tutti i calendari dell'account, oppure la lista degli ID da mostrare |

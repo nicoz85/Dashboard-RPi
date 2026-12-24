@@ -59,7 +59,9 @@ class Dashboard:
             today = datetime.now(ZoneInfo(self.config["timezone"])).date()
             # Finestra di tre mesi: abbastanza per vedere la prossima
             # festività senza riempire l'agenda di un anno intero.
-            events = events + italian_holidays(today, today + timedelta(days=90))
+            events = events + italian_holidays(
+                today, today + timedelta(days=90),
+                self.config.get("display", {}).get("local_holidays"))
         payload = self._calendar_payload(source, events)
         if message:
             payload["message"] = message

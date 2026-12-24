@@ -18,6 +18,11 @@ DEFAULT_CONFIG = {
     "display": {
         "auto_home_seconds": 120,
         "show_italian_holidays": True,
+        # Festività locali aggiuntive (santi patroni). Per Nico: Como e Milano.
+        "local_holidays": [
+            {"month": 8, "day": 31, "name": "Sant'Abbondio (patrono di Como)"},
+            {"month": 12, "day": 7, "name": "Sant'Ambrogio (patrono di Milano)"},
+        ],
         "night_mode": {
             "enabled": True,
             "start": "21:30",

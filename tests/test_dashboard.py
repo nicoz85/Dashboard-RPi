@@ -129,6 +129,18 @@ class CalendarTests(unittest.TestCase):
                             for h in holidays))
         full_year = italian_holidays(date(2027, 1, 1), date(2027, 12, 31))
         self.assertEqual(len(full_year), 12)  # 10 fisse + Pasqua + Pasquetta
+        local = [{"month": 8, "day": 31,
+                  "name": "Sant'Abbondio (patrono di Como)"},
+                 {"month": 13, "day": 40, "name": "Voce non valida"}]
+        with_local = italian_holidays(date(2027, 8, 1), date(2027, 9, 30),
+                                      local)
+        self.assertEqual([(h["start"], h["title"]) for h in with_local],
+                         [("2027-08-15", "Ferragosto"),
+                          ("2027-08-31", "Sant'Abbondio (patrono di Como)")])
+        # Il default di configurazione include i patroni di Como e Milano.
+        defaults = {(h["month"], h["day"])
+                    for h in DEFAULT_CONFIG["display"]["local_holidays"]}
+        self.assertEqual(defaults, {(8, 31), (12, 7)})
 
     def test_google_not_connected_by_default(self):
         status = google_status(DEFAULT_CONFIG)

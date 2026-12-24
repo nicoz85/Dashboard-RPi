@@ -5,7 +5,8 @@ Nessuna chiamata di rete e nessuna dipendenza dal calendario
 Pasqua si calcola con l'algoritmo di Computus (calendario gregoriano).
 Le festività compaiono come un calendario a sé ("Festività italiane"),
 così il filtro Tutti / singolo calendario può mostrarle o nasconderle.
-Il santo patrono locale non è incluso: varia da comune a comune.
+Il santo patrono locale si aggiunge da configurazione
+(display.local_holidays), perché varia da comune a comune.
 """
 from __future__ import annotations
 
@@ -45,7 +46,8 @@ def easter_sunday(year: int) -> date:
     return date(year, month, day)
 
 
-def italian_holidays(start: date, end: date) -> list[dict]:
+def italian_holidays(start: date, end: date,
+                     local_holidays: list[dict] | None = None) -> list[dict]:
     """Eventi tutto-il-giorno delle festività tra start ed end inclusi."""
     events = []
     for year in range(start.year, end.year + 1):
@@ -53,6 +55,12 @@ def italian_holidays(start: date, end: date) -> list[dict]:
         easter = easter_sunday(year)
         days.append((easter, "Pasqua"))
         days.append((easter + timedelta(days=1), "Lunedì dell'Angelo (Pasquetta)"))
+        for local in local_holidays or []:
+            try:
+                days.append((date(year, int(local["month"]), int(local["day"])),
+                             str(local["name"])))
+            except (KeyError, TypeError, ValueError):
+                continue  # voce di configurazione non valida: si salta
         for day, name in sorted(days):
             if start <= day <= end:
                 events.append({
