@@ -92,7 +92,9 @@ Per cambiare pagina si può fare uno swipe sul pannello oppure toccare
 HOME, CALENDARIO o ATTIVITA nella parte bassa dello schermo.
 
 Dopo circa due minuti senza tocchi, la dashboard torna automaticamente
-alla pagina HOME. La sera si attenua automaticamente con la modalità notte.
+alla pagina HOME. Il fondo è grigio carta opaco, non bianco luminoso, per
+non dare fastidio tra monitor e tastiera. Dalle 21:30 si attenua
+automaticamente con la modalità notte.
 
 Per uscire temporaneamente dalla visualizzazione a tutto schermo, collegare
 una tastiera e premere Alt+F4 oppure Ctrl+W.

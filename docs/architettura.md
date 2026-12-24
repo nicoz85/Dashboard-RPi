@@ -28,7 +28,7 @@ Sul Pi 3 il costo principale è Chromium, ma una singola pagina statica molto le
 
 ## Principi visivi
 
-Estetica ispirata all'e-ink su pannello TFT: fondo carta calda, inchiostro quasi nero, filetti sottili, molto spazio, tipografia grande, un solo accento verde spento. Niente gradienti, ombre, card pesanti o animazioni continue. La modalità notte inverte in modo morbido e attenua la luminosità percepita.
+Estetica ispirata all'e-ink su pannello TFT: fondo grigio carta opaco, mai bianco luminoso, inchiostro morbido, filetti sottili, molto spazio, tipografia grande, un solo accento verde spento. Niente gradienti, ombre, card pesanti o animazioni continue. La palette diurna è volutamente più scura di un normale tema chiaro perché il pannello sta tra monitor e tastiera e non deve illuminare la scrivania; la modalità notte, attiva dalle 21:30, scurisce e attenua ulteriormente.
 
 ## Flusso dati
 

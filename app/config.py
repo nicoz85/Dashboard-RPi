@@ -19,9 +19,9 @@ DEFAULT_CONFIG = {
         "auto_home_seconds": 120,
         "night_mode": {
             "enabled": True,
-            "start": "22:30",
+            "start": "21:30",
             "end": "07:00",
-            "dim_opacity": 0.18,
+            "dim_opacity": 0.28,
         },
     },
     "google": {

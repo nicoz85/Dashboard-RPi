@@ -1,25 +1,27 @@
 /* Dashboard RPI — estetica e-ink su pannello TFT 800×480.
-   Carta calda, inchiostro, filetti sottili, un solo accento. */
+   Grigio carta opaco, mai bianco luminoso: deve stare sotto il monitor
+   senza illuminare la scrivania. Inchiostro morbido, filetti sottili,
+   un solo accento verde spento. */
 
 :root {
-  --paper: #f3efe6;
-  --paper-soft: #ece6d8;
-  --ink: #1c1a16;
-  --muted: #6f6a5e;
-  --line: #c9c2b2;
-  --accent: #315c4d;
+  --paper: #c8bda5;
+  --paper-soft: #bcb096;
+  --ink: #29261e;
+  --muted: #595343;
+  --line: #968b70;
+  --accent: #375645;
   --nav-h: 52px;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "DejaVu Serif", serif;
   --sans: -apple-system, "Segoe UI", Roboto, "DejaVu Sans", Helvetica, Arial, sans-serif;
 }
 
 body.night {
-  --paper: #171713;
-  --paper-soft: #201f1a;
-  --ink: #e8e2d4;
-  --muted: #9a9484;
-  --line: #3d3a31;
-  --accent: #8fb8a6;
+  --paper: #12120f;
+  --paper-soft: #1a1a16;
+  --ink: #d6cfbd;
+  --muted: #8f8978;
+  --line: #37342b;
+  --accent: #7fa390;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -37,7 +39,7 @@ body {
   position: fixed; inset: 0; background: #000; opacity: 0;
   pointer-events: none; z-index: 40; transition: opacity 1.2s ease;
 }
-body.night #dimmer { opacity: var(--dim, .18); }
+body.night #dimmer { opacity: var(--dim, .28); }
 
 #viewport { height: 100dvh; overflow: hidden; touch-action: pan-y; }
 #track {

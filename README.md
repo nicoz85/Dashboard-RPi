@@ -8,7 +8,7 @@ Tre pagine, si cambia con uno swipe o toccando la navigazione in basso:
 2. **Calendario** — agenda di oggi e dei prossimi giorni.
 3. **Attività** — lista da fare, con aggiunta, spunta ed eliminazione dal touch.
 
-La grafica è ispirata all'e-ink: fondo carta calda, inchiostro, filetti sottili, tipografia grande, un solo accento verde spento. Niente gradienti, ombre o animazioni continue: deve stare accesa sulla scrivania senza dare fastidio. La sera passa da sola a una modalità notte attenuata.
+La grafica è ispirata all'e-ink: fondo grigio carta opaco, mai bianco luminoso, inchiostro morbido, filetti sottili, tipografia grande, un solo accento verde spento. Niente gradienti, ombre o animazioni continue: deve stare tra monitor e tastiera senza illuminare la scrivania o dare fastidio. Dalle 21:30 passa da sola a una modalità notte ancora più attenuata.
 
 > Per ora calendario e attività mostrano **dati demo** (etichettati come tali), mentre il meteo è reale. Il collegamento a Google Calendar e Google Tasks è una fase successiva, già predisposta ma non ancora attiva: vedi [docs/google-setup.md](docs/google-setup.md).
 >
