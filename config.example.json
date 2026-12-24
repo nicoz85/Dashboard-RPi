@@ -2,6 +2,7 @@
   "demo_mode": true,
   "display": {
     "auto_home_seconds": 120,
+    "show_italian_holidays": true,
     "night_mode": {
       "dim_opacity": 0.28,
       "enabled": true,

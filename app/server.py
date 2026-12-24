@@ -14,7 +14,7 @@ import mimetypes
 import os
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.calendar_data import demo_events, group_events_by_day
 from app.config import PROJECT_ROOT, load_config, public_config
+from app.holidays import italian_holidays
 from app.google_integration import GoogleNotConfigured, fetch_google_events, google_status
 from app.tasks import TaskStore
 from app.weather import WeatherService
@@ -39,18 +40,30 @@ class Dashboard:
         self.weather = WeatherService(config)
 
     def calendar(self) -> dict:
+        message = None
         if self.config.get("google", {}).get("enabled"):
             try:
-                events = fetch_google_events(self.config)
-                return self._calendar_payload("google", events)
+                source, events = "google", fetch_google_events(self.config)
             except GoogleNotConfigured as exc:
-                return {"source": "google-not-connected", "events": [], "days": [],
-                        "calendars": [], "message": str(exc)}
-        if self.config["demo_mode"]:
-            events = demo_events(self.config["timezone"])
-            return self._calendar_payload("demo", events)
-        return {"source": "none", "events": [], "days": [], "calendars": [],
-                "message": "Nessuna sorgente calendario collegata."}
+                source, events, message = "google-not-connected", [], str(exc)
+        elif self.config["demo_mode"]:
+            source, events = "demo", demo_events(self.config["timezone"])
+        else:
+            source, events = "none", []
+            message = "Nessuna sorgente calendario collegata."
+        # Festività italiane calcolate in locale, come calendario a sé:
+        # compaiono anche senza Google e il filtro può nasconderle.
+        # Se l'account Google ha già il suo calendario festività, si
+        # disattivano con display.show_italian_holidays: false.
+        if self.config.get("display", {}).get("show_italian_holidays", True):
+            today = datetime.now(ZoneInfo(self.config["timezone"])).date()
+            # Finestra di tre mesi: abbastanza per vedere la prossima
+            # festività senza riempire l'agenda di un anno intero.
+            events = events + italian_holidays(today, today + timedelta(days=90))
+        payload = self._calendar_payload(source, events)
+        if message:
+            payload["message"] = message
+        return payload
 
     def _calendar_payload(self, source: str, events: list[dict]) -> dict:
         # Elenco dei calendari presenti, per il filtro "Tutti / solo questo"
@@ -64,6 +77,8 @@ class Dashboard:
                 calendars.append({"id": cal_id,
                                   "name": event.get("calendar") or cal_id})
         calendars.sort(key=lambda c: c["name"].lower())
+        events = sorted(events, key=lambda e: (str(e.get("start", "")),
+                                               e.get("title", "")))
         return {"source": source, "events": events, "calendars": calendars,
                 "days": group_events_by_day(events, self.config["timezone"])}
 

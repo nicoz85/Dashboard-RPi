@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.calendar_data import demo_events, group_events_by_day
 from app.config import DEFAULT_CONFIG, deep_merge, load_config, public_config
 from app.google_integration import google_status, normalize_google_event, normalize_google_task
+from app.holidays import easter_sunday, italian_holidays
 from app.server import Dashboard, make_handler
 from app.tasks import TaskStore
 from app.weather import parse_open_meteo, weather_label
@@ -113,6 +114,22 @@ class CalendarTests(unittest.TestCase):
         task = normalize_google_task({"id": "t", "title": "X", "status": "completed"})
         self.assertTrue(task["done"])
 
+    def test_italian_holidays(self):
+        from datetime import date
+        self.assertEqual(easter_sunday(2026), date(2026, 4, 5))
+        self.assertEqual(easter_sunday(2027), date(2027, 3, 28))
+        holidays = italian_holidays(date(2026, 12, 24), date(2027, 1, 31))
+        titles = {h["title"]: h["start"] for h in holidays}
+        self.assertEqual(titles["Natale"], "2026-12-25")
+        self.assertEqual(titles["Santo Stefano"], "2026-12-26")
+        self.assertEqual(titles["Capodanno"], "2027-01-01")
+        self.assertEqual(titles["Epifania"], "2027-01-06")
+        self.assertTrue(all(h["all_day"] and
+                            h["calendar_id"] == "festivita-italiane"
+                            for h in holidays))
+        full_year = italian_holidays(date(2027, 1, 1), date(2027, 12, 31))
+        self.assertEqual(len(full_year), 12)  # 10 fisse + Pasqua + Pasquetta
+
     def test_google_not_connected_by_default(self):
         status = google_status(DEFAULT_CONFIG)
         self.assertFalse(status["connected"])
@@ -151,6 +168,8 @@ class HttpSmokeTests(unittest.TestCase):
                     self.assertGreaterEqual(len(payload["calendars"]), 2)
                     self.assertTrue(all(e.get("calendar_id")
                                         for e in payload["events"]))
+                    self.assertIn("festivita-italiane",
+                                  {c["id"] for c in payload["calendars"]})
             finally:
                 server.shutdown()
 

@@ -17,6 +17,7 @@ DEFAULT_CONFIG = {
     "refresh": {"state_seconds": 300, "weather_minutes": 30},
     "display": {
         "auto_home_seconds": 120,
+        "show_italian_holidays": True,
         "night_mode": {
             "enabled": True,
             "start": "21:30",
