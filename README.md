@@ -39,7 +39,9 @@ Poi apri <http://127.0.0.1:8765> nel browser. Per simulare il pannello, ridimens
 
 ## Installazione sul Raspberry Pi
 
-Prerequisiti: Raspberry Pi OS recente con interfaccia grafica, connesso alla rete, Chromium installato (di solito c'è già; altrimenti `sudo apt update && sudo apt install -y chromium-browser`).
+Prerequisiti: Raspberry Pi OS recente con interfaccia grafica, connesso alla rete, Chromium installato (di solito c'è già; altrimenti `sudo apt update && sudo apt install -y chromium-browser`), alimentatore 5V da almeno 2,5A per Pi 3 + pannello touch, accesso automatico al desktop consigliato. Le istruzioni complete, requisiti minimi inclusi, sono in [INSTALLAZIONE.txt](INSTALLAZIONE.txt).
+
+> **Schermo ribaltato?** Con il pannello touch originale da 7" montato nella sua cornice l'immagine è spesso capovolta: è normale. Si ruota di 180° (immagine + touch) da *Preferences → Screen Configuration* (tasto destro su DSI-1 → *Orientation → Inverted*), oppure da terminale come spiegato in [INSTALLAZIONE.txt](INSTALLAZIONE.txt). Usare un solo metodo dei due, altrimenti le rotazioni si annullano. `lcd_rotate`/`display_rotate` in `config.txt` sulle versioni recenti di Raspberry Pi OS non funzionano più.
 
 Apri un terminale sul Pi e dai questi comandi, uno alla volta:
 

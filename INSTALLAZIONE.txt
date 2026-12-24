@@ -2,24 +2,158 @@ DASHBOARD RPI - ISTRUZIONI DI INSTALLAZIONE
 ============================================
 
 Questa guida serve per installare la dashboard su un Raspberry Pi 3 con
-pannello touch originale da 7 pollici. Non serve saper programmare: basta
-copiare i comandi indicati, uno alla volta, in un terminale sul Raspberry Pi.
+pannello touch originale da 7 pollici (800x480). Non serve saper
+programmare: basta copiare i comandi indicati, uno alla volta, in un
+terminale sul Raspberry Pi.
+
+L'ordine consigliato e':
+
+1. controllare i requisiti minimi qui sotto;
+2. se lo schermo e' ribaltato, ruotarlo PRIMA di installare la dashboard
+   (sezione "SCHERMO RIBALTATO");
+3. installare la dashboard (sezione "INSTALLAZIONE");
+4. disattivare lo spegnimento automatico dello schermo.
 
 
-PRIMA DI INIZIARE
------------------
+REQUISITI MINIMI
+----------------
 
 Servono:
 
-- Raspberry Pi 3 con Raspberry Pi OS recente e interfaccia grafica.
-- Pannello touch collegato e funzionante.
-- Connessione a Internet, per scaricare il progetto e i dati meteo.
-- Chromium installato. Di solito è già presente in Raspberry Pi OS.
+- Raspberry Pi 3 (o successivo) con Raspberry Pi OS recente CON
+  interfaccia grafica (desktop), aggiornato. La versione Lite senza
+  desktop non va bene: la dashboard si mostra in Chromium a tutto
+  schermo.
+- Pannello touch originale da 7 pollici collegato (cavo DSI) e
+  funzionante, oppure un altro schermo 800x480 o superiore.
+- Alimentatore adeguato: per il Pi 3 con il pannello touch serve un
+  alimentatore 5V da almeno 2,5A (meglio quello ufficiale). Con un
+  alimentatore debole compaiono il simbolo del fulmine, rallentamenti
+  o riavvii.
+- Scheda microSD con Raspberry Pi OS gia' installato e primo avvio
+  completato (utente creato, lingua e fuso orario impostati).
+- Connessione a Internet (Wi-Fi o cavo), per scaricare il progetto da
+  GitHub e per i dati meteo.
+- Tastiera (e possibilmente mouse) collegati almeno per
+  l'installazione: con il solo touch e' scomodo scrivere i comandi.
+- Python 3.9 o successivo: e' gia' presente in Raspberry Pi OS recente.
+- Git: di solito e' gia' presente. Se il comando git clone segnala
+  "command not found", installarlo con:
 
-Se Chromium non fosse installato, eseguire prima:
+    sudo apt update
+    sudo apt install -y git
+
+- Chromium installato. Di solito e' gia' presente in Raspberry Pi OS
+  con desktop. Se mancasse:
 
     sudo apt update
     sudo apt install -y chromium-browser
+
+  Se apt segnala che il pacchetto chromium-browser non esiste, usare:
+
+    sudo apt install -y chromium
+
+- Accesso automatico al desktop consigliato: la dashboard a tutto
+  schermo parte al login grafico. Se a ogni accensione il Pi si ferma
+  alla schermata di login, attivare l'accesso automatico con:
+
+    sudo raspi-config
+
+  poi "System Options" -> "Boot / Auto Login" -> "Desktop Autologin".
+
+Consiglio pratico: se scrivere sul Pi e' scomodo (schermo piccolo o
+ribaltato), si puo' lavorare dal PC con SSH. Sul Pi, in raspi-config,
+aprire "Interface Options" -> "SSH" e attivarlo; poi dal PC:
+
+    ssh NOMEUTENTE@raspberrypi.local
+
+sostituendo NOMEUTENTE con l'utente creato sul Pi.
+
+
+SCHERMO RIBALTATO (ROTAZIONE DI 180 GRADI)
+------------------------------------------
+
+Con il pannello touch originale da 7 pollici montato nella sua cornice
+o in molti case, l'immagine risulta capovolta: e' normale, succede
+spesso con questa versione del display. Si corregge ruotando di 180
+gradi sia l'immagine sia il touch.
+
+IMPORTANTE: scegliere UN SOLO dei due metodi qui sotto. Applicandoli
+entrambi, le due rotazioni si annullano e lo schermo torna ribaltato.
+
+Metodo A - dall'interfaccia grafica (consigliato)
+
+E' il metodo indicato dalla documentazione ufficiale Raspberry Pi per
+Raspberry Pi OS con desktop.
+
+1. Aprire il menu principale (icona Raspberry in alto a sinistra).
+2. Aprire "Preferences" -> "Screen Configuration".
+   Nelle versioni piu' recenti puo' chiamarsi "Control Centre" ->
+   "Screens".
+3. Cliccare con il tasto destro sul rettangolo dello schermo touch,
+   di solito chiamato "DSI-1".
+4. Scegliere "Orientation" -> "Inverted" (capovolto, 180 gradi).
+5. Se presente, controllare anche l'opzione "Touchscreen": deve
+   essere assegnata allo stesso schermo DSI-1, cosi' il tocco segue
+   la rotazione.
+6. Confermare/applicare e riavviare:
+
+    sudo reboot
+
+Nota: le prime schermate di avvio (logo e scritte iniziali) possono
+restare ribaltate per qualche secondo: conta che il desktop e la
+dashboard siano dritti. Se invece si vuole dritto tutto fin
+dall'avvio, usare il Metodo B.
+
+Metodo B - da terminale (Raspberry Pi OS recente, Wayland/labwc)
+
+Da usare se con lo schermo ribaltato e' troppo scomodo usare
+l'interfaccia grafica, oppure se si lavora da SSH. Servono due
+modifiche: una per l'immagine e una per le coordinate del touch.
+
+1. Fare una copia di sicurezza del file di avvio:
+
+    sudo cp /boot/firmware/cmdline.txt /boot/firmware/cmdline.txt.bak
+
+   Nelle versioni piu' vecchie di Raspberry Pi OS il file puo' essere
+   /boot/cmdline.txt invece di /boot/firmware/cmdline.txt.
+
+2. Aprire il file:
+
+    sudo nano /boot/firmware/cmdline.txt
+
+3. Il file contiene UNA sola riga lunga: non andare a capo. Andare in
+   fondo alla riga, aggiungere uno spazio e poi questo testo:
+
+    video=DSI-1:800x480@60,panel_orientation=upside_down
+
+4. Salvare con Ctrl+O, premere Invio, uscire con Ctrl+X.
+
+5. Ruotare anche il touch, con questo comando unico (copiarlo tutto):
+
+    echo 'ENV{ID_INPUT_TOUCHSCREEN}=="1", ENV{LIBINPUT_CALIBRATION_MATRIX}="-1 0 1 0 -1 1"' | sudo tee /etc/udev/rules.d/99-touch-flip.rules
+
+6. Riavviare:
+
+    sudo reboot
+
+7. Verificare: l'immagine deve essere dritta e toccando un angolo
+   dello schermo il tocco deve cadere sotto il dito. Se il tocco
+   risulta specchiato solo in orizzontale o solo in verticale,
+   fermarsi e chiedere aiuto prima di modificare altro.
+
+Per annullare il Metodo B: togliere il testo aggiunto da cmdline.txt
+(oppure ripristinare la copia .bak), cancellare il file
+/etc/udev/rules.d/99-touch-flip.rules e riavviare.
+
+Avvertenze sulla rotazione:
+
+- NON usare display_rotate o lcd_rotate in config.txt sulle versioni
+  recenti di Raspberry Pi OS: sono impostazioni del vecchio driver
+  video e con il driver attuale (KMS/Wayland) vengono ignorate.
+  lcd_rotate=2 serviva solo sulle vecchie versioni con X11.
+- Se si e' usato il Metodo B, lasciare l'orientamento "Normal" in
+  Screen Configuration: ruotare anche li' annullerebbe la correzione.
 
 
 INSTALLAZIONE
@@ -34,6 +168,10 @@ INSTALLAZIONE
 3. Scaricare il progetto da GitHub:
 
     git clone https://github.com/nicoz85/Dashboard-RPi.git
+
+   Se segnala che la cartella Dashboard-RPi esiste gia', il progetto
+   e' gia' stato scaricato: saltare al punto 4 e, per aggiornarlo,
+   usare lo script di aggiornamento descritto piu' sotto.
 
 4. Entrare nella cartella del progetto:
 
@@ -50,24 +188,37 @@ INSTALLAZIONE
    Lo script:
 
    - crea la configurazione locale config.json, senza sovrascriverla se
-     esiste già;
+     esiste gia';
    - prepara la cartella dei dati locali;
-   - registra il servizio dashboard-rpi, che avvia la dashboard a ogni
-     accensione e la riavvia in caso di chiusura imprevista;
-   - imposta l'avvio automatico di Chromium a tutto schermo.
+   - registra il servizio dashboard-rpi, che avvia il programma della
+     dashboard a ogni accensione e lo riavvia in caso di chiusura
+     imprevista;
+   - imposta l'avvio automatico di Chromium a tutto schermo al login
+     grafico.
 
-7. Riavviare il Raspberry Pi:
+   Se lo script segnala che Chromium non e' stato trovato, installarlo
+   come indicato nei requisiti minimi e poi rilanciare install.sh:
+   puo' essere ripetuto senza perdere configurazione e attivita'.
+
+7. Verificare che il programma risponda:
+
+    curl http://127.0.0.1:8765/api/health
+
+   Deve rispondere: {"ok": true}
+
+8. Riavviare il Raspberry Pi:
 
     sudo reboot
 
-Dopo il riavvio, la dashboard dovrebbe comparire a tutto schermo.
+Dopo il riavvio e l'accesso al desktop, la dashboard compare a tutto
+schermo.
 
 
 EVITARE CHE LO SCHERMO SI SPENGA
 --------------------------------
 
-Se dopo alcuni minuti lo schermo diventa nero, disattivare lo spegnimento
-automatico:
+Se dopo alcuni minuti lo schermo diventa nero, disattivare lo
+spegnimento automatico:
 
 1. Eseguire:
 
@@ -84,20 +235,33 @@ USO DELLA DASHBOARD
 
 La dashboard ha tre pagine:
 
-- HOME: orologio, data, meteo, prossimi impegni e attività principali.
+- HOME: orologio, data, meteo di Como, prossimi impegni e attivita'
+  principali.
 - CALENDARIO: agenda di oggi e dei prossimi giorni.
-- ATTIVITA: lista delle cose da fare.
+- ATTIVITA: lista delle cose da fare, con aggiunta, spunta ed
+  eliminazione dal touch.
 
-Per cambiare pagina si può fare uno swipe sul pannello oppure toccare
+Per cambiare pagina si puo' fare uno swipe sul pannello oppure toccare
 HOME, CALENDARIO o ATTIVITA nella parte bassa dello schermo.
 
-Dopo circa due minuti senza tocchi, la dashboard torna automaticamente
-alla pagina HOME. Il fondo è grigio carta opaco, non bianco luminoso, per
-non dare fastidio tra monitor e tastiera. Dalle 21:30 si attenua
-automaticamente con la modalità notte.
+Nella pagina CALENDARIO, se ci sono piu' calendari, in alto compaiono
+i pulsanti "Tutti" e uno per ciascun calendario: toccandone uno si
+vede solo quel calendario, anche nei "Prossimi impegni" della HOME.
+La scelta resta salvata sul Raspberry Pi.
 
-Per uscire temporaneamente dalla visualizzazione a tutto schermo, collegare
-una tastiera e premere Alt+F4 oppure Ctrl+W.
+Le festivita' nazionali italiane sono mostrate automaticamente come
+calendario "Festivita' italiane", inclusi Sant'Abbondio (31 agosto,
+patrono di Como) e Sant'Ambrogio (7 dicembre, patrono di Milano).
+
+Dopo circa due minuti senza tocchi, la dashboard torna automaticamente
+alla pagina HOME. Il fondo e' grigio carta opaco, non bianco luminoso,
+per non dare fastidio tra monitor e tastiera. Dalle 21:30 si attenua
+automaticamente con la modalita' notte.
+
+Per uscire temporaneamente dalla visualizzazione a tutto schermo,
+collegare una tastiera e premere Alt+F4 oppure Ctrl+W. Per riaprirla:
+
+    ~/Dashboard-RPi/scripts/kiosk.sh
 
 
 AGGIORNARE LA DASHBOARD
@@ -108,14 +272,19 @@ eseguire questo unico comando:
 
     ~/Dashboard-RPi/scripts/update.sh
 
-Lo script scarica l'ultima versione e riavvia il servizio.
+Lo script scarica l'ultima versione e riavvia il servizio. Se la
+grafica a schermo non si aggiorna subito, riavviare il Raspberry Pi
+oppure uscire dal tutto schermo con Alt+F4 e rilanciare kiosk.sh.
 
-La configurazione locale e le attività salvate sul Raspberry Pi non vengono
-cancellate durante l'aggiornamento.
+La configurazione locale (config.json) e le attivita' salvate sul
+Raspberry Pi non vengono cancellate durante l'aggiornamento. Le nuove
+impostazioni aggiunte nelle versioni successive valgono comunque con i
+loro valori predefiniti, anche se config.json e' di una versione
+precedente.
 
-Se lo script segnala modifiche locali o un errore, non forzare l'aggiornamento
-con altri comandi: fermarsi e chiedere aiuto, così non si rischia di perdere
-dati o configurazioni.
+Se lo script segnala modifiche locali o un errore, non forzare
+l'aggiornamento con altri comandi: fermarsi e chiedere aiuto, cosi' non
+si rischia di perdere dati o configurazioni.
 
 
 CONFIGURAZIONE DI BASE
@@ -125,7 +294,7 @@ Le impostazioni locali si trovano nel file:
 
     ~/Dashboard-RPi/config.json
 
-I valori iniziali sono già impostati per Como e per il fuso orario
+I valori iniziali sono gia' impostati per Como e per il fuso orario
 Europe/Rome.
 
 Nel file si possono modificare, tra le altre cose:
@@ -133,8 +302,10 @@ Nel file si possono modificare, tra le altre cose:
 - luogo e coordinate per il meteo;
 - fuso orario;
 - tempo prima del ritorno automatico alla HOME;
-- orari e intensità della modalità notte;
-- calendari Google da mostrare, quando il collegamento sarà attivo.
+- orari e intensita' della modalita' notte;
+- festivita' italiane: display.show_italian_holidays (true/false) e
+  le festivita' locali display.local_holidays (santi patroni);
+- calendari Google da mostrare, quando il collegamento sara' attivo.
 
 Dopo aver modificato config.json, riavviare il servizio con:
 
@@ -144,14 +315,18 @@ Dopo aver modificato config.json, riavviare il servizio con:
 GOOGLE CALENDAR E GOOGLE TASKS
 ------------------------------
 
-Al momento calendario e attività possono mostrare dati dimostrativi,
-chiaramente indicati come "dati demo". Il collegamento a Google Calendar e
-Google Tasks è predisposto ma non ancora attivo.
+Al momento il calendario mostra dati dimostrativi, chiaramente
+indicati come "dati demo", piu' le festivita' italiane vere. Le
+attivita' sono salvate solo sul Raspberry Pi, nel file data/tasks.json
+della cartella del progetto, e non si sincronizzano con il telefono.
 
-Quando verrà collegato l'account Google:
+Il collegamento a Google Calendar e Google Tasks e' predisposto ma non
+ancora attivo. Quando verra' collegato l'account Google:
 
-- il calendario sarà in sola lettura;
-- le attività potranno essere modificate dalla dashboard;
+- il calendario sara' in sola lettura e si potra' scegliere quali
+  calendari mostrare o filtrare dalla dashboard;
+- le attivita' potranno essere modificate dalla dashboard e si
+  sincronizzeranno con Google Tasks;
 - password, chiavi e token non dovranno mai essere caricati su GitHub;
 - i dati di autorizzazione resteranno salvati solo sul Raspberry Pi.
 
@@ -159,17 +334,29 @@ Quando verrà collegato l'account Google:
 SE QUALCOSA NON FUNZIONA
 ------------------------
 
+Schermo ribaltato o touch specchiato:
+
+- seguire la sezione "SCHERMO RIBALTATO" qui sopra, usando un solo
+  metodo dei due;
+- se l'immagine e' dritta ma il tocco cade nel punto opposto, manca
+  la rotazione del touch: con il Metodo A controllare l'assegnazione
+  "Touchscreen" in Screen Configuration, con il Metodo B controllare
+  di aver eseguito anche il comando del punto 5.
+
 Schermo con desktop invece della dashboard:
 
 - controllare che Chromium sia installato;
+- controllare di aver fatto l'accesso al desktop (o attivare
+  l'accesso automatico, vedi requisiti minimi);
 - eseguire di nuovo:
 
     cd ~/Dashboard-RPi
     ./scripts/install.sh
 
-  Lo script può essere ripetuto senza perdere configurazione e attività.
+  Lo script puo' essere ripetuto senza perdere configurazione e
+  attivita'.
 
-Dashboard non raggiungibile:
+Dashboard non raggiungibile o pagina bianca:
 
 - controllare lo stato del servizio:
 
@@ -187,13 +374,20 @@ Meteo non disponibile:
 
 - controllare la connessione a Internet;
 - la dashboard continua a funzionare e riprova automaticamente;
-- se esiste un dato meteo precedente, può essere mostrato come non aggiornato.
+- se esiste un dato meteo precedente, puo' essere mostrato come non
+  aggiornato.
 
 Ora o data sbagliate:
 
 - controllare ora, data e fuso orario in raspi-config, nella sezione
   "Localisation Options";
 - verificare che in config.json il fuso sia Europe/Rome.
+
+Simbolo del fulmine o riavvii improvvisi:
+
+- quasi sempre e' l'alimentatore troppo debole per Pi + pannello:
+  usare un alimentatore 5V da almeno 2,5A e un cavo corto e di
+  qualita'.
 
 
 COMANDI UTILI
@@ -211,6 +405,10 @@ Controllare lo stato del servizio:
 
     systemctl --user status dashboard-rpi
 
+Leggere gli ultimi messaggi di errore:
+
+    journalctl --user -u dashboard-rpi -n 50
+
 Aggiornare da GitHub:
 
     ~/Dashboard-RPi/scripts/update.sh
@@ -219,6 +417,8 @@ Aggiornare da GitHub:
 NOTA SULLA PRIVACY
 ------------------
 
-La dashboard funziona localmente sul Raspberry Pi e non è esposta alla rete
-di casa. Configurazione, attività locali e future credenziali Google non
-vengono caricate nel repository GitHub.
+La dashboard funziona localmente sul Raspberry Pi e non e' esposta alla
+rete di casa: risponde solo sul Pi stesso (127.0.0.1). Configurazione,
+attivita' locali e future credenziali Google non vengono caricate nel
+repository GitHub. L'unica chiamata esterna attuale e' il meteo a
+Open-Meteo con le coordinate configurate.
