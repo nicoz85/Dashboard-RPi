@@ -1,0 +1,18 @@
+# Configurazione e dati locali: mai su GitHub
+config.json
+data/*
+!data/.gitkeep
+.env
+*.env
+
+# Credenziali Google (in futuro vanno fuori dal repository)
+google-client-secret.json
+google-token.json
+credentials*.json
+token*.json
+
+# Python / sistema
+__pycache__/
+*.py[cod]
+.DS_Store
+*.log

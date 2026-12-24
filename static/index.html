@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Dashboard</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div id="dimmer" aria-hidden="true"></div>
+  <main id="viewport" aria-label="Dashboard a tre pagine">
+    <div id="track">
+
+      <!-- PAGINA 1 · HOME -->
+      <section class="page" id="page-home" aria-label="Home">
+        <header class="meta">
+          <span id="home-place">Como</span>
+          <span class="meta-right"><span id="demo-badge" class="badge" hidden>dati demo</span><span id="status">—</span></span>
+        </header>
+        <div class="home-grid">
+          <div class="home-main">
+            <div id="clock" aria-label="Ora">--:--</div>
+            <div id="date-line">—</div>
+            <div class="weather">
+              <div class="weather-now"><span id="weather-temp">—°</span><span id="weather-label">Meteo…</span></div>
+              <div id="weather-detail" class="muted">—</div>
+            </div>
+          </div>
+          <div class="home-side">
+            <section class="block">
+              <h2>Prossimi impegni</h2>
+              <ul id="home-events" class="rows"><li class="empty">Caricamento…</li></ul>
+            </section>
+            <section class="block">
+              <h2>Da fare</h2>
+              <ul id="home-tasks" class="rows"><li class="empty">Caricamento…</li></ul>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGINA 2 · CALENDARIO -->
+      <section class="page" id="page-calendar" aria-label="Calendario">
+        <header class="page-head">
+          <h1>Calendario</h1>
+          <span id="calendar-source" class="muted small"></span>
+        </header>
+        <div class="calendar-grid">
+          <section class="cal-col">
+            <h2 id="today-title">Oggi</h2>
+            <ul id="today-events" class="rows tall"><li class="empty">Caricamento…</li></ul>
+          </section>
+          <section class="cal-col">
+            <h2>Prossimi giorni</h2>
+            <div id="next-days" class="scroll"><p class="empty">Caricamento…</p></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- PAGINA 3 · ATTIVITÀ -->
+      <section class="page" id="page-tasks" aria-label="Attività">
+        <header class="page-head">
+          <h1>Attività</h1>
+          <span id="tasks-count" class="muted small"></span>
+        </header>
+        <div class="tasks-wrap">
+          <form id="task-form" autocomplete="off">
+            <input id="task-input" type="text" maxlength="160" placeholder="Nuova attività…" aria-label="Nuova attività">
+            <button type="submit" aria-label="Aggiungi attività">Aggiungi</button>
+          </form>
+          <ul id="task-list" class="task-list scroll"><li class="empty">Caricamento…</li></ul>
+          <div class="tasks-foot">
+            <span class="muted small">Salvate su questo dispositivo</span>
+            <button id="clear-completed" type="button" class="quiet">Rimuovi completate</button>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <nav id="nav" aria-label="Pagine">
+    <button type="button" data-page="0" class="active">Home</button>
+    <button type="button" data-page="1">Calendario</button>
+    <button type="button" data-page="2">Attività</button>
+  </nav>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,222 @@
+DASHBOARD RPI - ISTRUZIONI DI INSTALLAZIONE
+============================================
+
+Questa guida serve per installare la dashboard su un Raspberry Pi 3 con
+pannello touch originale da 7 pollici. Non serve saper programmare: basta
+copiare i comandi indicati, uno alla volta, in un terminale sul Raspberry Pi.
+
+
+PRIMA DI INIZIARE
+-----------------
+
+Servono:
+
+- Raspberry Pi 3 con Raspberry Pi OS recente e interfaccia grafica.
+- Pannello touch collegato e funzionante.
+- Connessione a Internet, per scaricare il progetto e i dati meteo.
+- Chromium installato. Di solito è già presente in Raspberry Pi OS.
+
+Se Chromium non fosse installato, eseguire prima:
+
+    sudo apt update
+    sudo apt install -y chromium-browser
+
+
+INSTALLAZIONE
+-------------
+
+1. Aprire un terminale sul Raspberry Pi.
+
+2. Spostarsi nella cartella personale:
+
+    cd ~
+
+3. Scaricare il progetto da GitHub:
+
+    git clone https://github.com/nicoz85/Dashboard-RPi.git
+
+4. Entrare nella cartella del progetto:
+
+    cd Dashboard-RPi
+
+5. Rendere eseguibili gli script:
+
+    chmod +x scripts/*.sh
+
+6. Avviare l'installazione:
+
+    ./scripts/install.sh
+
+   Lo script:
+
+   - crea la configurazione locale config.json, senza sovrascriverla se
+     esiste già;
+   - prepara la cartella dei dati locali;
+   - registra il servizio dashboard-rpi, che avvia la dashboard a ogni
+     accensione e la riavvia in caso di chiusura imprevista;
+   - imposta l'avvio automatico di Chromium a tutto schermo.
+
+7. Riavviare il Raspberry Pi:
+
+    sudo reboot
+
+Dopo il riavvio, la dashboard dovrebbe comparire a tutto schermo.
+
+
+EVITARE CHE LO SCHERMO SI SPENGA
+--------------------------------
+
+Se dopo alcuni minuti lo schermo diventa nero, disattivare lo spegnimento
+automatico:
+
+1. Eseguire:
+
+    sudo raspi-config
+
+2. Aprire "Display Options".
+3. Aprire l'opzione relativa a "Screen Blanking".
+4. Disattivarla.
+5. Uscire da raspi-config e riavviare il Raspberry Pi.
+
+
+USO DELLA DASHBOARD
+-------------------
+
+La dashboard ha tre pagine:
+
+- HOME: orologio, data, meteo, prossimi impegni e attività principali.
+- CALENDARIO: agenda di oggi e dei prossimi giorni.
+- ATTIVITA: lista delle cose da fare.
+
+Per cambiare pagina si può fare uno swipe sul pannello oppure toccare
+HOME, CALENDARIO o ATTIVITA nella parte bassa dello schermo.
+
+Dopo circa due minuti senza tocchi, la dashboard torna automaticamente
+alla pagina HOME. La sera si attenua automaticamente con la modalità notte.
+
+Per uscire temporaneamente dalla visualizzazione a tutto schermo, collegare
+una tastiera e premere Alt+F4 oppure Ctrl+W.
+
+
+AGGIORNARE LA DASHBOARD
+-----------------------
+
+Quando il progetto su GitHub viene aggiornato, sul Raspberry Pi basta
+eseguire questo unico comando:
+
+    ~/Dashboard-RPi/scripts/update.sh
+
+Lo script scarica l'ultima versione e riavvia il servizio.
+
+La configurazione locale e le attività salvate sul Raspberry Pi non vengono
+cancellate durante l'aggiornamento.
+
+Se lo script segnala modifiche locali o un errore, non forzare l'aggiornamento
+con altri comandi: fermarsi e chiedere aiuto, così non si rischia di perdere
+dati o configurazioni.
+
+
+CONFIGURAZIONE DI BASE
+----------------------
+
+Le impostazioni locali si trovano nel file:
+
+    ~/Dashboard-RPi/config.json
+
+I valori iniziali sono già impostati per Como e per il fuso orario
+Europe/Rome.
+
+Nel file si possono modificare, tra le altre cose:
+
+- luogo e coordinate per il meteo;
+- fuso orario;
+- tempo prima del ritorno automatico alla HOME;
+- orari e intensità della modalità notte;
+- calendari Google da mostrare, quando il collegamento sarà attivo.
+
+Dopo aver modificato config.json, riavviare il servizio con:
+
+    systemctl --user restart dashboard-rpi
+
+
+GOOGLE CALENDAR E GOOGLE TASKS
+------------------------------
+
+Al momento calendario e attività possono mostrare dati dimostrativi,
+chiaramente indicati come "dati demo". Il collegamento a Google Calendar e
+Google Tasks è predisposto ma non ancora attivo.
+
+Quando verrà collegato l'account Google:
+
+- il calendario sarà in sola lettura;
+- le attività potranno essere modificate dalla dashboard;
+- password, chiavi e token non dovranno mai essere caricati su GitHub;
+- i dati di autorizzazione resteranno salvati solo sul Raspberry Pi.
+
+
+SE QUALCOSA NON FUNZIONA
+------------------------
+
+Schermo con desktop invece della dashboard:
+
+- controllare che Chromium sia installato;
+- eseguire di nuovo:
+
+    cd ~/Dashboard-RPi
+    ./scripts/install.sh
+
+  Lo script può essere ripetuto senza perdere configurazione e attività.
+
+Dashboard non raggiungibile:
+
+- controllare lo stato del servizio:
+
+    systemctl --user status dashboard-rpi
+
+- controllare che il programma risponda:
+
+    curl http://127.0.0.1:8765/api/health
+
+- leggere gli ultimi messaggi di errore:
+
+    journalctl --user -u dashboard-rpi -n 50
+
+Meteo non disponibile:
+
+- controllare la connessione a Internet;
+- la dashboard continua a funzionare e riprova automaticamente;
+- se esiste un dato meteo precedente, può essere mostrato come non aggiornato.
+
+Ora o data sbagliate:
+
+- controllare ora, data e fuso orario in raspi-config, nella sezione
+  "Localisation Options";
+- verificare che in config.json il fuso sia Europe/Rome.
+
+
+COMANDI UTILI
+-------------
+
+Avviare manualmente la dashboard a tutto schermo:
+
+    ~/Dashboard-RPi/scripts/kiosk.sh
+
+Riavviare il servizio:
+
+    systemctl --user restart dashboard-rpi
+
+Controllare lo stato del servizio:
+
+    systemctl --user status dashboard-rpi
+
+Aggiornare da GitHub:
+
+    ~/Dashboard-RPi/scripts/update.sh
+
+
+NOTA SULLA PRIVACY
+------------------
+
+La dashboard funziona localmente sul Raspberry Pi e non è esposta alla rete
+di casa. Configurazione, attività locali e future credenziali Google non
+vengono caricate nel repository GitHub.

@@ -1,0 +1,230 @@
+"use strict";
+/* Dashboard RPI — frontend vanilla, nessuna dipendenza. */
+
+const $ = (sel) => document.querySelector(sel);
+const track = $("#track");
+const navButtons = [...document.querySelectorAll("#nav button")];
+const HASHES = ["#home", "#calendario", "#attivita"];
+let page = Math.max(0, HASHES.indexOf(location.hash));
+if (location.hash === "#calendar") page = 1;
+if (location.hash === "#tasks") page = 2;
+
+let config = null;
+let autoHomeTimer = null;
+
+/* ---------------- Navigazione ---------------- */
+function goTo(next, { fromUser = true } = {}) {
+  page = Math.min(2, Math.max(0, next));
+  track.style.transform = `translateX(${-page * 100}vw)`;
+  navButtons.forEach((btn, i) => btn.classList.toggle("active", i === page));
+  history.replaceState(null, "", HASHES[page]);
+  if (fromUser) restartAutoHome();
+}
+navButtons.forEach((btn) => btn.addEventListener("click", () => goTo(Number(btn.dataset.page))));
+window.addEventListener("hashchange", () => {
+  const idx = HASHES.indexOf(location.hash);
+  if (idx >= 0 && idx !== page) goTo(idx);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight") goTo(page + 1);
+  if (e.key === "ArrowLeft") goTo(page - 1);
+  if (e.key === "Home") goTo(0);
+});
+
+/* Swipe touch: orizzontale deciso, senza rubare lo scroll verticale. */
+let touchStart = null;
+$("#viewport").addEventListener("pointerdown", (e) => {
+  if (e.target.closest("button, input, a")) return;
+  touchStart = { x: e.clientX, y: e.clientY };
+});
+$("#viewport").addEventListener("pointerup", (e) => {
+  if (!touchStart) return;
+  const dx = e.clientX - touchStart.x;
+  const dy = e.clientY - touchStart.y;
+  touchStart = null;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+    goTo(page + (dx < 0 ? 1 : -1));
+  } else {
+    restartAutoHome();
+  }
+});
+
+function restartAutoHome() {
+  clearTimeout(autoHomeTimer);
+  const seconds = config?.display?.auto_home_seconds ?? 120;
+  if (seconds > 0 && page !== 0) {
+    autoHomeTimer = setTimeout(() => goTo(0, { fromUser: false }), seconds * 1000);
+  }
+}
+
+/* ---------------- Orologio e notte ---------------- */
+let timeFmt, dateFmt, dayFmt, shortDayFmt;
+function setFormatters(timeZone) {
+  const tz = timeZone ? { timeZone } : {};
+  timeFmt = new Intl.DateTimeFormat("it-IT", { hour: "2-digit", minute: "2-digit", ...tz });
+  dateFmt = new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", month: "long", ...tz });
+  dayFmt = new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", month: "long", ...tz });
+  shortDayFmt = new Intl.DateTimeFormat("it-IT", { weekday: "short", day: "numeric", ...tz });
+}
+setFormatters(null); // prima risposta del backend: fuso del dispositivo
+const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+let lastMinute = "";
+function tickClock() {
+  const now = new Date();
+  const hhmm = timeFmt.format(now);
+  if (hhmm !== lastMinute) {
+    lastMinute = hhmm;
+    $("#clock").textContent = hhmm;
+    $("#date-line").textContent = capitalize(dateFmt.format(now));
+    applyNightMode(now);
+  }
+}
+function minutesOf(hhmm) {
+  const [h, m] = String(hhmm || "0:0").split(":").map(Number);
+  return h * 60 + m;
+}
+function applyNightMode(now = new Date()) {
+  const night = config?.display?.night_mode;
+  if (!night?.enabled) { document.body.classList.remove("night"); return; }
+  const current = now.getHours() * 60 + now.getMinutes();
+  const start = minutesOf(night.start), end = minutesOf(night.end);
+  const isNight = start <= end ? current >= start && current < end
+                               : current >= start || current < end;
+  document.body.classList.toggle("night", isNight);
+  document.documentElement.style.setProperty("--dim", night.dim_opacity ?? 0.18);
+}
+setInterval(tickClock, 1000);
+tickClock();
+
+/* ---------------- Rendering ---------------- */
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g,
+  (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function eventWhen(event, { withDay = false } = {}) {
+  if (event.all_day) {
+    const day = withDay ? shortDayFmt.format(new Date(event.start + "T12:00:00")) + " · " : "";
+    return day + "tutto il giorno";
+  }
+  const start = new Date(event.start);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const eventDay = new Date(start); eventDay.setHours(0, 0, 0, 0);
+  const dayPart = withDay && eventDay > today ? shortDayFmt.format(start) + " · " : "";
+  return dayPart + timeFmt.format(start);
+}
+function eventRow(event, opts) {
+  return `<li><span class="when">${esc(eventWhen(event, opts))}</span>` +
+    `<span class="what">${esc(event.title)}</span>` +
+    (event.location ? `<span class="where">${esc(event.location)}</span>` : "") + `</li>`;
+}
+
+function renderWeather(weather) {
+  if (!weather?.available) {
+    $("#weather-temp").textContent = "—°";
+    $("#weather-label").textContent = "Meteo non disponibile";
+    $("#weather-detail").textContent = "Controllo di nuovo tra poco.";
+    return;
+  }
+  $("#weather-temp").textContent = `${Math.round(weather.temperature)}°`;
+  $("#weather-label").textContent = weather.label;
+  const parts = [];
+  if (weather.today_min != null && weather.today_max != null)
+    parts.push(`min ${Math.round(weather.today_min)}° · max ${Math.round(weather.today_max)}°`);
+  if (weather.feels_like != null) parts.push(`percepiti ${Math.round(weather.feels_like)}°`);
+  if (weather.sunset) parts.push(`tramonto ${weather.sunset}`);
+  if (weather.stale) parts.push("dato non aggiornato");
+  $("#weather-detail").textContent = parts.join("   ·   ");
+}
+
+function renderCalendar(calendar) {
+  const events = calendar?.events ?? [];
+  const now = new Date();
+  const upcoming = events.filter((e) => e.all_day
+    ? e.start >= now.toISOString().slice(0, 10)
+    : new Date(e.end || e.start) >= now);
+  $("#home-events").innerHTML = upcoming.length
+    ? upcoming.slice(0, 3).map((e) => eventRow(e, { withDay: true })).join("")
+    : `<li class="empty">Nessun impegno in arrivo.</li>`;
+
+  const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: config?.timezone }).format(now);
+  const days = calendar?.days ?? [];
+  const today = days.find((d) => d.date === todayKey);
+  $("#today-title").textContent = "Oggi · " + capitalize(dayFmt.format(now));
+  $("#today-events").innerHTML = today?.events?.length
+    ? today.events.map((e) => eventRow(e)).join("")
+    : `<li class="empty">Giornata libera.</li>`;
+
+  const next = days.filter((d) => d.date > todayKey);
+  $("#next-days").innerHTML = next.length
+    ? next.map((d) => `<div class="day-group"><div class="day-name">${esc(capitalize(dayFmt.format(new Date(d.date + "T12:00:00"))))}</div>` +
+        `<ul class="rows">${d.events.map((e) => eventRow(e)).join("")}</ul></div>`).join("")
+    : `<p class="empty">Niente in programma nei prossimi giorni.</p>`;
+
+  $("#calendar-source").textContent =
+    calendar?.source === "demo" ? "dati demo" :
+    calendar?.source === "google" ? "Google Calendar" :
+    calendar?.message ?? "";
+}
+
+function renderTasks(tasks) {
+  const open = tasks.filter((t) => !t.done);
+  $("#home-tasks").innerHTML = open.length
+    ? open.slice(0, 3).map((t) => `<li><span class="what">${esc(t.title)}</span></li>`).join("")
+    : `<li class="empty">Tutto fatto.</li>`;
+  $("#tasks-count").textContent = open.length
+    ? `${open.length} da fare` : "tutto fatto";
+  $("#task-list").innerHTML = tasks.length
+    ? tasks.map((t) => `<li class="${t.done ? "done" : ""}" data-id="${esc(t.id)}">
+        <button type="button" class="task-check" data-action="toggle" aria-label="Segna come ${t.done ? "da fare" : "fatta"}">${t.done ? "✓" : ""}</button>
+        <span class="task-title">${esc(t.title)}</span>
+        <button type="button" class="task-del" data-action="delete" aria-label="Elimina attività">×</button>
+      </li>`).join("")
+    : `<li class="empty">Nessuna attività. Aggiungine una qui sopra.</li>`;
+}
+
+/* ---------------- Dati ---------------- */
+async function loadState() {
+  try {
+    const response = await fetch("/api/state", { cache: "no-store" });
+    if (!response.ok) throw new Error(response.status);
+    const state = await response.json();
+    config = state.config;
+    setFormatters(config.timezone); lastMinute = ""; tickClock();
+    $("#home-place").textContent = config.location_name;
+    $("#demo-badge").hidden = !config.demo_mode;
+    $("#status").textContent = state.weather?.stale ? "offline · dati salvati" : "aggiornato";
+    renderWeather(state.weather);
+    renderCalendar(state.calendar);
+    renderTasks(state.tasks);
+    applyNightMode();
+    restartAutoHome();
+  } catch {
+    $("#status").textContent = "offline";
+  }
+}
+loadState();
+setInterval(loadState, 5 * 60 * 1000); // il backend ha la sua cache meteo
+
+/* ---------------- Attività: azioni ---------------- */
+async function taskAction(url, options = {}) {
+  await fetch(url, { headers: { "Content-Type": "application/json" }, ...options });
+  loadState();
+}
+$("#task-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const input = $("#task-input");
+  const title = input.value.trim();
+  if (!title) return;
+  input.value = "";
+  taskAction("/api/tasks", { method: "POST", body: JSON.stringify({ title }) });
+});
+$("#task-list").addEventListener("click", (e) => {
+  const button = e.target.closest("button[data-action]");
+  if (!button) return;
+  const id = button.closest("li").dataset.id;
+  if (button.dataset.action === "toggle") taskAction(`/api/tasks/${id}/toggle`, { method: "POST" });
+  if (button.dataset.action === "delete") taskAction(`/api/tasks/${id}`, { method: "DELETE" });
+});
+$("#clear-completed").addEventListener("click", () =>
+  taskAction("/api/tasks/clear-completed", { method: "POST" }));
+
+goTo(page, { fromUser: false });

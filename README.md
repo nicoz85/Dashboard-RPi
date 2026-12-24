@@ -1,1 +1,119 @@
-# Dashboard-RPi
+# Dashboard RPi
+
+Una dashboard da scrivania calma e essenziale per un **Raspberry Pi 3 con pannello touch originale da 7"** (800×480), da tenere sotto il monitor, davanti alla tastiera.
+
+Tre pagine, si cambia con uno swipe o toccando la navigazione in basso:
+
+1. **Home** — orologio grande, data, meteo di Como, prossimi impegni e attività principali.
+2. **Calendario** — agenda di oggi e dei prossimi giorni.
+3. **Attività** — lista da fare, con aggiunta, spunta ed eliminazione dal touch.
+
+La grafica è ispirata all'e-ink: fondo carta calda, inchiostro, filetti sottili, tipografia grande, un solo accento verde spento. Niente gradienti, ombre o animazioni continue: deve stare accesa sulla scrivania senza dare fastidio. La sera passa da sola a una modalità notte attenuata.
+
+> Per ora calendario e attività mostrano **dati demo** (etichettati come tali), mentre il meteo è reale. Il collegamento a Google Calendar e Google Tasks è una fase successiva, già predisposta ma non ancora attiva: vedi [docs/google-setup.md](docs/google-setup.md).
+>
+> Le istruzioni complete e semplici per installare la dashboard sul Raspberry Pi sono anche nel file di testo [INSTALLAZIONE.txt](INSTALLAZIONE.txt).
+
+## Come è fatta
+
+- **Backend:** Python 3, solo libreria standard. Nessun pacchetto da installare.
+- **Frontend:** HTML/CSS/JavaScript senza framework né build, mostrato da Chromium a tutto schermo (kiosk).
+- **Meteo:** [Open-Meteo](https://open-meteo.com/), gratuito e senza chiave API, con cache locale.
+- **Attività:** salvate sul Pi in `data/tasks.json` (mai su GitHub).
+- Il backend ascolta solo su `127.0.0.1`: la dashboard non è esposta alla rete di casa.
+
+Dettagli e motivazioni in [docs/architettura.md](docs/architettura.md). Ogni parte è separata e sostituibile: aspetto, sorgente calendario, attività locali o Google, orari della modalità notte.
+
+## Anteprima sul PC
+
+Serve solo Python 3.9 o successivo:
+
+```bash
+git clone https://github.com/nicoz85/Dashboard-RPi.git
+cd Dashboard-RPi
+chmod +x scripts/*.sh
+./scripts/run.sh
+```
+
+Poi apri <http://127.0.0.1:8765> nel browser. Per simulare il pannello, ridimensiona la finestra a 800×480. Le frecce ← → cambiano pagina.
+
+## Installazione sul Raspberry Pi
+
+Prerequisiti: Raspberry Pi OS recente con interfaccia grafica, connesso alla rete, Chromium installato (di solito c'è già; altrimenti `sudo apt update && sudo apt install -y chromium-browser`).
+
+Apri un terminale sul Pi e dai questi comandi, uno alla volta:
+
+```bash
+cd ~
+git clone https://github.com/nicoz85/Dashboard-RPi.git
+cd Dashboard-RPi
+chmod +x scripts/*.sh
+./scripts/install.sh
+sudo reboot
+```
+
+Lo script di installazione:
+
+- crea `config.json` dai valori di esempio (Como, fuso `Europe/Rome`, dati demo) senza mai sovrascriverlo se esiste già;
+- registra un servizio systemd utente (`dashboard-rpi`) che avvia il backend a ogni accensione e lo riavvia se si chiude;
+- imposta l'avvio automatico di Chromium a tutto schermo al login grafico (funziona sia con il nuovo ambiente labwc/Wayland sia con X11).
+
+Dopo il riavvio la dashboard compare a tutto schermo. Per uscire dal kiosk: `Alt+F4`, oppure collega una tastiera e premi `Ctrl+W`.
+
+Consiglio pratico: in `sudo raspi-config` → *Display Options* disattiva lo spegnimento schermo (screen blanking), così la dashboard resta sempre visibile.
+
+## Aggiornare
+
+Quando il progetto su GitHub cambia, sul Pi basta un comando:
+
+```bash
+~/Dashboard-RPi/scripts/update.sh
+```
+
+Scarica l'ultima versione (`git pull --ff-only`, quindi senza mai forzare o perdere modifiche) e riavvia il servizio. Configurazione e attività locali non vengono toccate: sono escluse da Git.
+
+## Configurazione
+
+Le impostazioni stanno in `config.json` (copia di `config.example.json`, esclusa da Git). Le più utili:
+
+| Chiave | Significato |
+|---|---|
+| `location_name`, `latitude`, `longitude` | Luogo del meteo (default: Como) |
+| `timezone` | Fuso orario (default: `Europe/Rome`) |
+| `demo_mode` | `true` mostra eventi demo; mettilo a `false` quando colleghi Google |
+| `refresh.weather_minutes` | Ogni quanto aggiornare il meteo (default 30) |
+| `display.auto_home_seconds` | Ritorno automatico alla home dopo inattività (default 120, `0` = mai) |
+| `display.night_mode` | Orari e intensità della modalità notte |
+| `google.calendar_ids` | `["all"]` per tutti i calendari dell'account, oppure la lista degli ID da mostrare |
+
+Dopo una modifica: `systemctl --user restart dashboard-rpi`.
+
+## Google Calendar e Tasks (fase successiva)
+
+Non ancora collegati. La predisposizione è pronta: permessi minimi (calendario in sola lettura, attività modificabili dalla dashboard), supporto a più calendari o a tutti, token salvato sul Pi fuori dal repository. La procedura completa, da fare insieme quando decidi l'account da usare, è in [docs/google-setup.md](docs/google-setup.md). **Non mettere mai password, chiavi o token nel repository.**
+
+## Problemi comuni
+
+- **Schermo nero o desktop invece della dashboard:** controlla che il servizio giri con `systemctl --user status dashboard-rpi` e che Chromium sia installato. Poi rilancia `./scripts/install.sh` (è sicuro ripeterlo).
+- **La pagina non si carica:** verifica `curl http://127.0.0.1:8765/api/health` sul Pi; se non risponde, guarda `journalctl --user -u dashboard-rpi -n 50`.
+- **Meteo non disponibile:** manca la rete o Open-Meteo non risponde; la dashboard continua a funzionare e riprova da sola. Se c'è un dato precedente lo mostra come "non aggiornato".
+- **Ora sbagliata:** imposta fuso e ora del Pi con `sudo raspi-config` → *Localisation Options*; la dashboard usa comunque il fuso in `config.json` per la visualizzazione.
+- **Aggiornamento bloccato:** se `update.sh` segnala modifiche locali, non forzare: è la protezione che evita di perdere qualcosa. Chiedi aiuto prima di usare comandi distruttivi.
+
+## Privacy e sicurezza
+
+- Nessun dato personale nel repository: gli eventi e le attività demo sono inventati.
+- `config.json`, `data/` e qualsiasi credenziale Google sono in `.gitignore`.
+- Il backend è raggiungibile solo dal Pi stesso (`127.0.0.1`).
+- L'unica chiamata esterna attuale è il meteo a Open-Meteo con le coordinate configurate.
+
+## Sviluppo
+
+```bash
+python3 -m unittest discover -s tests -v   # test
+./scripts/run.sh                            # anteprima locale
+```
+
+Struttura: `app/` backend Python, `static/` interfaccia, `scripts/` installazione/aggiornamento/kiosk, `docs/` architettura e guida Google, `tests/` test automatici.
+
+Licenza: da decidere prima di eventuali riusi pubblici; finché non c'è un file `LICENSE`, valgono le regole standard sul diritto d'autore.

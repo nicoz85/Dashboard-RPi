@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Installa la dashboard su Raspberry Pi OS.
+# Idempotente: si può rilanciare senza perdere configurazione o attività.
+set -euo pipefail
+
+PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$PROJECT_DIR"
+
+echo "== Dashboard RPI: installazione in $PROJECT_DIR"
+
+command -v python3 >/dev/null || { echo "Python 3 non trovato." >&2; exit 1; }
+python3 - <<'PY'
+import sys
+if sys.version_info < (3, 9):
+    raise SystemExit("Serve Python 3.9 o successivo (Raspberry Pi OS recente va bene).")
+PY
+
+# 1) Configurazione locale (mai sovrascritta se esiste già)
+if [ ! -f config.json ]; then
+  cp config.example.json config.json
+  echo "Creato config.json dai valori di esempio (Como, Europe/Rome, dati demo)."
+else
+  echo "config.json esistente: lo lascio com'è."
+fi
+mkdir -p data
+
+# 2) Servizio systemd utente per il backend
+UNIT_DIR="$HOME/.config/systemd/user"
+mkdir -p "$UNIT_DIR"
+cat > "$UNIT_DIR/dashboard-rpi.service" <<EOF
+[Unit]
+Description=Dashboard RPI (backend locale)
+After=network-online.target
+
+[Service]
+WorkingDirectory=$PROJECT_DIR
+ExecStart=/usr/bin/python3 $PROJECT_DIR/app/server.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+EOF
+
+systemctl --user daemon-reload
+systemctl --user enable --now dashboard-rpi.service
+echo "Servizio dashboard-rpi attivo su http://127.0.0.1:8765"
+
+# Il servizio utente parte al login grafico; con linger parte anche senza login.
+if command -v loginctl >/dev/null 2>&1; then
+  loginctl enable-linger "$USER" 2>/dev/null || \
+    echo "Nota: per avviare senza login esegui: sudo loginctl enable-linger $USER"
+fi
+
+# 3) Avvio automatico del kiosk al login grafico
+chmod +x scripts/*.sh
+AUTOSTART_DIR="$HOME/.config/autostart"
+mkdir -p "$AUTOSTART_DIR"
+cat > "$AUTOSTART_DIR/dashboard-rpi-kiosk.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Dashboard RPI Kiosk
+Exec=$PROJECT_DIR/scripts/kiosk.sh
+X-GNOME-Autostart-enabled=true
+EOF
+
+# Raspberry Pi OS recente usa labwc (Wayland): registra anche lì, una sola volta.
+LABWC_AUTOSTART="$HOME/.config/labwc/autostart"
+if [ -d "$HOME/.config/labwc" ]; then
+  touch "$LABWC_AUTOSTART"
+  if ! grep -q "dashboard_RPI/scripts/kiosk.sh\|dashboard-rpi.*kiosk" "$LABWC_AUTOSTART"; then
+    echo "$PROJECT_DIR/scripts/kiosk.sh &" >> "$LABWC_AUTOSTART"
+  fi
+fi
+
+if ! command -v chromium-browser >/dev/null 2>&1 && ! command -v chromium >/dev/null 2>&1; then
+  echo "Attenzione: Chromium non trovato. Installalo con:"
+  echo "  sudo apt update && sudo apt install -y chromium-browser"
+fi
+
+echo
+echo "Installazione completata."
+echo "- Riavvia il Pi per vedere la dashboard a tutto schermo, oppure lancia ora:"
+echo "    $PROJECT_DIR/scripts/kiosk.sh"
+echo "- Per aggiornare in futuro basta:"
+echo "    $PROJECT_DIR/scripts/update.sh"

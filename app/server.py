@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Backend locale della dashboard: solo libreria standard Python.
+
+Uso:
+    python3 app/server.py [--config config.json] [--port 8765]
+
+Ascolta di default su 127.0.0.1: la dashboard è visibile solo dal Pi stesso.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import mimetypes
+import os
+import re
+import sys
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app.calendar_data import demo_events, group_events_by_day
+from app.config import PROJECT_ROOT, load_config, public_config
+from app.google_integration import GoogleNotConfigured, fetch_google_events, google_status
+from app.tasks import TaskStore
+from app.weather import WeatherService
+
+STATIC_DIR = PROJECT_ROOT / "static"
+
+
+class Dashboard:
+    def __init__(self, config: dict, data_dir: Path | None = None):
+        self.config = config
+        data_dir = data_dir or Path(os.environ.get("DASHBOARD_DATA_DIR", PROJECT_ROOT / "data"))
+        self.tasks = TaskStore(data_dir / "tasks.json", seed_demo=bool(config["demo_mode"]))
+        self.weather = WeatherService(config)
+
+    def calendar(self) -> dict:
+        if self.config.get("google", {}).get("enabled"):
+            try:
+                events = fetch_google_events(self.config)
+                return {"source": "google", "events": events,
+                        "days": group_events_by_day(events, self.config["timezone"])}
+            except GoogleNotConfigured as exc:
+                return {"source": "google-not-connected", "events": [], "days": [],
+                        "message": str(exc)}
+        if self.config["demo_mode"]:
+            events = demo_events(self.config["timezone"])
+            return {"source": "demo", "events": events,
+                    "days": group_events_by_day(events, self.config["timezone"])}
+        return {"source": "none", "events": [], "days": [],
+                "message": "Nessuna sorgente calendario collegata."}
+
+    def state(self) -> dict:
+        tz = ZoneInfo(self.config["timezone"])
+        return {
+            "now": datetime.now(tz).isoformat(),
+            "config": public_config(self.config),
+            "weather": self.weather.get(),
+            "calendar": self.calendar(),
+            "tasks": self.tasks.list(),
+            "google": google_status(self.config),
+        }
+
+
+def make_handler(dashboard: Dashboard):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "DashboardRPI/0.1"
+
+        def log_message(self, fmt, *args):  # log essenziali, niente rumore
+            sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+
+        # --- risposte helper -------------------------------------------------
+        def send_json(self, payload, status=200):
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def read_json(self) -> dict:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0 or length > 65536:
+                return {}
+            return json.loads(self.rfile.read(length).decode("utf-8"))
+
+        # --- GET -------------------------------------------------------------
+        def do_GET(self):
+            path = urlparse(self.path).path
+            if path == "/api/health":
+                return self.send_json({"ok": True})
+            if path == "/api/state":
+                return self.send_json(dashboard.state())
+            if path == "/api/weather":
+                return self.send_json(dashboard.weather.get())
+            if path == "/api/calendar":
+                return self.send_json(dashboard.calendar())
+            if path == "/api/tasks":
+                return self.send_json({"tasks": dashboard.tasks.list()})
+            if path in ("/", "/index.html"):
+                return self.serve_file(STATIC_DIR / "index.html")
+            if path.startswith("/static/"):
+                candidate = (STATIC_DIR / path.removeprefix("/static/")).resolve()
+                if STATIC_DIR.resolve() in candidate.parents and candidate.is_file():
+                    return self.serve_file(candidate)
+            return self.send_json({"error": "Non trovato"}, 404)
+
+        def serve_file(self, file_path: Path):
+            body = file_path.read_bytes()
+            content_type = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
+            self.send_response(200)
+            self.send_header("Content-Type", content_type + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(body)
+
+        # --- scritture attività ---------------------------------------------
+        def do_POST(self):
+            path = urlparse(self.path).path
+            try:
+                if path == "/api/tasks":
+                    task = dashboard.tasks.add(self.read_json().get("title", ""))
+                    return self.send_json({"task": task}, 201)
+                if path == "/api/tasks/clear-completed":
+                    removed = dashboard.tasks.clear_completed()
+                    return self.send_json({"removed": removed})
+                match = re.fullmatch(r"/api/tasks/([A-Za-z0-9_-]+)/toggle", path)
+                if match:
+                    current = next(t for t in dashboard.tasks.list() if t["id"] == match.group(1))
+                    task = dashboard.tasks.update(match.group(1), done=not current["done"])
+                    return self.send_json({"task": task})
+            except StopIteration:
+                return self.send_json({"error": "Attività non trovata"}, 404)
+            except (ValueError, json.JSONDecodeError) as exc:
+                return self.send_json({"error": str(exc)}, 400)
+            return self.send_json({"error": "Non trovato"}, 404)
+
+        def do_PATCH(self):
+            match = re.fullmatch(r"/api/tasks/([A-Za-z0-9_-]+)", urlparse(self.path).path)
+            if not match:
+                return self.send_json({"error": "Non trovato"}, 404)
+            try:
+                payload = self.read_json()
+                task = dashboard.tasks.update(
+                    match.group(1), done=payload.get("done"), title=payload.get("title"))
+                return self.send_json({"task": task})
+            except KeyError:
+                return self.send_json({"error": "Attività non trovata"}, 404)
+            except (ValueError, json.JSONDecodeError) as exc:
+                return self.send_json({"error": str(exc)}, 400)
+
+        def do_DELETE(self):
+            match = re.fullmatch(r"/api/tasks/([A-Za-z0-9_-]+)", urlparse(self.path).path)
+            if not match:
+                return self.send_json({"error": "Non trovato"}, 404)
+            try:
+                dashboard.tasks.delete(match.group(1))
+                return self.send_json({"ok": True})
+            except KeyError:
+                return self.send_json({"error": "Attività non trovata"}, 404)
+
+    return Handler
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="Dashboard RPI — backend locale")
+    parser.add_argument("--config", help="Percorso di config.json")
+    parser.add_argument("--host", help="Indirizzo di ascolto (default dalla config)")
+    parser.add_argument("--port", type=int, help="Porta (default dalla config)")
+    args = parser.parse_args(argv)
+
+    config = load_config(args.config)
+    host = args.host or config["server"]["host"]
+    port = args.port or int(config["server"]["port"])
+    server = ThreadingHTTPServer((host, port), make_handler(Dashboard(config)))
+    print(f"Dashboard RPI in ascolto su http://{host}:{port}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nChiusura.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

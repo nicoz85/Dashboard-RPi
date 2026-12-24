@@ -1,0 +1,146 @@
+import json
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.request
+from datetime import datetime
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app.calendar_data import demo_events, group_events_by_day
+from app.config import DEFAULT_CONFIG, deep_merge, load_config, public_config
+from app.google_integration import google_status, normalize_google_event, normalize_google_task
+from app.server import Dashboard, make_handler
+from app.tasks import TaskStore
+from app.weather import parse_open_meteo, weather_label
+
+OPEN_METEO_FIXTURE = {
+    "current": {
+        "time": "2026-12-24T19:30",
+        "temperature_2m": 8.4,
+        "apparent_temperature": 6.1,
+        "relative_humidity_2m": 72,
+        "weather_code": 61,
+        "wind_speed_10m": 9.0,
+    },
+    "daily": {
+        "temperature_2m_min": [3.2],
+        "temperature_2m_max": [10.5],
+        "sunrise": ["2026-12-24T08:03"],
+        "sunset": ["2026-12-24T16:43"],
+    },
+}
+
+
+class ConfigTests(unittest.TestCase):
+    def test_deep_merge_keeps_defaults(self):
+        merged = deep_merge(DEFAULT_CONFIG, {"location_name": "Lecco",
+                                             "display": {"auto_home_seconds": 60}})
+        self.assertEqual(merged["location_name"], "Lecco")
+        self.assertEqual(merged["display"]["auto_home_seconds"], 60)
+        self.assertTrue(merged["display"]["night_mode"]["enabled"])
+
+    def test_public_config_hides_credential_paths(self):
+        public = public_config(load_config("/nonexistent/config.json"))
+        self.assertNotIn("credentials_path", json.dumps(public))
+        self.assertEqual(public["timezone"], "Europe/Rome")
+
+
+class WeatherTests(unittest.TestCase):
+    def test_parse_open_meteo_fixture(self):
+        weather = parse_open_meteo(OPEN_METEO_FIXTURE)
+        self.assertTrue(weather["available"])
+        self.assertEqual(weather["label"], "Pioggia leggera")
+        self.assertEqual(weather["today_max"], 10.5)
+        self.assertEqual(weather["sunset"], "16:43")
+
+    def test_unknown_code(self):
+        self.assertEqual(weather_label(12345), "Meteo variabile")
+        self.assertEqual(weather_label(None), "Meteo non disponibile")
+
+
+class TaskTests(unittest.TestCase):
+    def test_crud_and_persistence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "tasks.json"
+            store = TaskStore(path)
+            task = store.add("  Comprare   il pane ")
+            self.assertEqual(task["title"], "Comprare il pane")
+            store.update(task["id"], done=True)
+            # Rilettura da disco: la persistenza deve sopravvivere al riavvio.
+            reopened = TaskStore(path)
+            self.assertTrue(reopened.list()[0]["done"])
+            self.assertEqual(reopened.clear_completed(), 1)
+            self.assertEqual(reopened.list(), [])
+
+    def test_empty_title_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = TaskStore(Path(tmp) / "tasks.json")
+            with self.assertRaises(ValueError):
+                store.add("   ")
+
+
+class CalendarTests(unittest.TestCase):
+    def test_demo_events_grouped_by_day(self):
+        now = datetime(2026, 12, 24, 12, 0, tzinfo=ZoneInfo("Europe/Rome"))
+        groups = group_events_by_day(demo_events("Europe/Rome", now=now))
+        self.assertEqual(groups[0]["date"], "2026-12-24")
+        self.assertGreaterEqual(len(groups[0]["events"]), 3)
+        self.assertTrue(any(e["all_day"] for g in groups for e in g["events"]))
+
+    def test_google_normalization(self):
+        timed = normalize_google_event(
+            {"id": "1", "summary": "Riunione",
+             "start": {"dateTime": "2027-01-10T10:00:00+01:00"},
+             "end": {"dateTime": "2027-01-10T11:00:00+01:00"}}, "Lavoro")
+        self.assertFalse(timed["all_day"])
+        self.assertEqual(timed["calendar"], "Lavoro")
+        all_day = normalize_google_event(
+            {"id": "2", "summary": "Festa", "start": {"date": "2027-01-11"},
+             "end": {"date": "2027-01-12"}})
+        self.assertTrue(all_day["all_day"])
+        task = normalize_google_task({"id": "t", "title": "X", "status": "completed"})
+        self.assertTrue(task["done"])
+
+    def test_google_not_connected_by_default(self):
+        status = google_status(DEFAULT_CONFIG)
+        self.assertFalse(status["connected"])
+
+
+class HttpSmokeTests(unittest.TestCase):
+    def test_endpoints_and_task_flow(self):
+        config = json.loads(json.dumps(DEFAULT_CONFIG))
+        with tempfile.TemporaryDirectory() as tmp:
+            dashboard = Dashboard(config, data_dir=Path(tmp))
+            server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(dashboard))
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{server.server_address[1]}"
+            try:
+                with urllib.request.urlopen(base + "/api/health") as resp:
+                    self.assertTrue(json.load(resp)["ok"])
+                with urllib.request.urlopen(base + "/") as resp:
+                    self.assertIn("Calendario", resp.read().decode())
+                request = urllib.request.Request(
+                    base + "/api/tasks", method="POST",
+                    data=json.dumps({"title": "Prova"}).encode(),
+                    headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(request) as resp:
+                    task = json.load(resp)["task"]
+                request = urllib.request.Request(
+                    f"{base}/api/tasks/{task['id']}/toggle", method="POST", data=b"{}",
+                    headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(request) as resp:
+                    self.assertTrue(json.load(resp)["task"]["done"])
+                with urllib.request.urlopen(base + "/api/calendar") as resp:
+                    self.assertEqual(json.load(resp)["source"], "demo")
+            finally:
+                server.shutdown()
+
+
+if __name__ == "__main__":
+    unittest.main()
