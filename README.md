@@ -5,7 +5,7 @@ Una dashboard da scrivania calma e essenziale per un **Raspberry Pi 3 con pannel
 Tre pagine, si cambia con uno swipe o toccando la navigazione in basso:
 
 1. **Home** — orologio grande, data, meteo di Como, prossimi impegni e attività principali.
-2. **Calendario** — agenda di oggi e dei prossimi giorni.
+2. **Calendario** — agenda di oggi e dei prossimi giorni. Se sono collegati più calendari, in alto compaiono i pulsanti **Tutti** e uno per ciascun calendario: toccandone uno si vede solo quel calendario (anche nei "Prossimi impegni" della home), e la scelta resta salvata sul dispositivo.
 3. **Attività** — lista da fare, con aggiunta, spunta ed eliminazione dal touch.
 
 La grafica è ispirata all'e-ink: fondo grigio carta opaco, mai bianco luminoso, inchiostro morbido, filetti sottili, tipografia grande, un solo accento verde spento. Niente gradienti, ombre o animazioni continue: deve stare tra monitor e tastiera senza illuminare la scrivania o dare fastidio. Dalle 21:30 passa da sola a una modalità notte ancora più attenuata.

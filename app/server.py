@@ -42,17 +42,30 @@ class Dashboard:
         if self.config.get("google", {}).get("enabled"):
             try:
                 events = fetch_google_events(self.config)
-                return {"source": "google", "events": events,
-                        "days": group_events_by_day(events, self.config["timezone"])}
+                return self._calendar_payload("google", events)
             except GoogleNotConfigured as exc:
                 return {"source": "google-not-connected", "events": [], "days": [],
-                        "message": str(exc)}
+                        "calendars": [], "message": str(exc)}
         if self.config["demo_mode"]:
             events = demo_events(self.config["timezone"])
-            return {"source": "demo", "events": events,
-                    "days": group_events_by_day(events, self.config["timezone"])}
-        return {"source": "none", "events": [], "days": [],
+            return self._calendar_payload("demo", events)
+        return {"source": "none", "events": [], "days": [], "calendars": [],
                 "message": "Nessuna sorgente calendario collegata."}
+
+    def _calendar_payload(self, source: str, events: list[dict]) -> dict:
+        # Elenco dei calendari presenti, per il filtro "Tutti / solo questo"
+        # nella pagina Calendario. L'ID resta stabile anche se due calendari
+        # hanno lo stesso nome.
+        calendars, seen = [], set()
+        for event in events:
+            cal_id = event.get("calendar_id") or event.get("calendar") or ""
+            if cal_id and cal_id not in seen:
+                seen.add(cal_id)
+                calendars.append({"id": cal_id,
+                                  "name": event.get("calendar") or cal_id})
+        calendars.sort(key=lambda c: c["name"].lower())
+        return {"source": source, "events": events, "calendars": calendars,
+                "days": group_events_by_day(events, self.config["timezone"])}
 
     def state(self) -> dict:
         tz = ZoneInfo(self.config["timezone"])

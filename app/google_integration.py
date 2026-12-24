@@ -52,7 +52,8 @@ def fetch_google_events(config: dict, days: int = 7) -> list[dict]:
     raise GoogleNotConfigured(google_status(config)["message"])
 
 
-def normalize_google_event(raw: dict, calendar_name: str = "") -> dict:
+def normalize_google_event(raw: dict, calendar_name: str = "",
+                           calendar_id: str = "") -> dict:
     start = raw.get("start") or {}
     end = raw.get("end") or {}
     all_day = "date" in start
@@ -63,6 +64,7 @@ def normalize_google_event(raw: dict, calendar_name: str = "") -> dict:
         "end": end.get("date") or end.get("dateTime") or "",
         "all_day": all_day,
         "calendar": calendar_name,
+        "calendar_id": calendar_id or calendar_name,
         "location": raw.get("location", ""),
         "source": "google",
     }

@@ -35,6 +35,7 @@ def _event(event_id, title, start, end, calendar, all_day=False):
         "end": end,
         "all_day": all_day,
         "calendar": calendar,
+        "calendar_id": calendar.lower().replace(" ", "-"),
         "location": "",
         "source": "demo",
     }

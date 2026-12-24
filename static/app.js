@@ -11,6 +11,11 @@ if (location.hash === "#tasks") page = 2;
 
 let config = null;
 let autoHomeTimer = null;
+let lastCalendar = null;
+/* Filtro calendario: "all" oppure l'ID di un solo calendario.
+   La scelta resta salvata sul dispositivo (PC o Raspberry). */
+let calendarFilter = "all";
+try { calendarFilter = localStorage.getItem("dashboard-calendar-filter") || "all"; } catch {}
 
 /* ---------------- Navigazione ---------------- */
 function goTo(next, { fromUser = true } = {}) {
@@ -111,9 +116,11 @@ function eventWhen(event, { withDay = false } = {}) {
   const dayPart = withDay && eventDay > today ? shortDayFmt.format(start) + " · " : "";
   return dayPart + timeFmt.format(start);
 }
-function eventRow(event, opts) {
+function eventRow(event, opts = {}) {
   return `<li><span class="when">${esc(eventWhen(event, opts))}</span>` +
     `<span class="what">${esc(event.title)}</span>` +
+    (opts.showCalendar && event.calendar
+      ? `<span class="where">${esc(event.calendar)}</span>` : "") +
     (event.location ? `<span class="where">${esc(event.location)}</span>` : "") + `</li>`;
 }
 
@@ -135,8 +142,48 @@ function renderWeather(weather) {
   $("#weather-detail").textContent = parts.join("   ·   ");
 }
 
+function calendarList(calendar) {
+  if (calendar?.calendars?.length) return calendar.calendars;
+  const seen = new Map();
+  for (const e of calendar?.events ?? []) {
+    const id = e.calendar_id || e.calendar;
+    if (id && !seen.has(id)) seen.set(id, { id, name: e.calendar || id });
+  }
+  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name, "it"));
+}
+
+function groupByDay(events) {
+  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: config?.timezone });
+  const groups = new Map();
+  const sorted = [...events].sort((a, b) =>
+    String(a.start).localeCompare(String(b.start)) || a.title.localeCompare(b.title, "it"));
+  for (const e of sorted) {
+    const key = e.all_day ? String(e.start).slice(0, 10) : fmt.format(new Date(e.start));
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(e);
+  }
+  return [...groups.entries()].sort().map(([date, evts]) => ({ date, events: evts }));
+}
+
 function renderCalendar(calendar) {
-  const events = calendar?.events ?? [];
+  lastCalendar = calendar;
+  const calendars = calendarList(calendar);
+  if (calendarFilter !== "all" && !calendars.some((c) => c.id === calendarFilter)) {
+    calendarFilter = "all";
+  }
+  /* Selettore: Tutti + un pulsante per calendario (solo se ce n'è più d'uno). */
+  $("#calendar-filter").innerHTML = calendars.length > 1
+    ? [{ id: "all", name: "Tutti" }, ...calendars].map((c) =>
+        `<button type="button" data-calendar="${esc(c.id)}"` +
+        ` class="${c.id === calendarFilter ? "active" : ""}"` +
+        ` aria-pressed="${c.id === calendarFilter}">${esc(c.name)}</button>`).join("")
+    : "";
+
+  const allEvents = calendar?.events ?? [];
+  const events = calendarFilter === "all" ? allEvents
+    : allEvents.filter((e) => (e.calendar_id || e.calendar) === calendarFilter);
+  const showCalendar = calendarFilter === "all" && calendars.length > 1;
+
   const now = new Date();
   const upcoming = events.filter((e) => e.all_day
     ? e.start >= now.toISOString().slice(0, 10)
@@ -146,17 +193,17 @@ function renderCalendar(calendar) {
     : `<li class="empty">Nessun impegno in arrivo.</li>`;
 
   const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: config?.timezone }).format(now);
-  const days = calendar?.days ?? [];
+  const days = groupByDay(events);
   const today = days.find((d) => d.date === todayKey);
   $("#today-title").textContent = "Oggi · " + capitalize(dayFmt.format(now));
   $("#today-events").innerHTML = today?.events?.length
-    ? today.events.map((e) => eventRow(e)).join("")
+    ? today.events.map((e) => eventRow(e, { showCalendar })).join("")
     : `<li class="empty">Giornata libera.</li>`;
 
   const next = days.filter((d) => d.date > todayKey);
   $("#next-days").innerHTML = next.length
     ? next.map((d) => `<div class="day-group"><div class="day-name">${esc(capitalize(dayFmt.format(new Date(d.date + "T12:00:00"))))}</div>` +
-        `<ul class="rows">${d.events.map((e) => eventRow(e)).join("")}</ul></div>`).join("")
+        `<ul class="rows">${d.events.map((e) => eventRow(e, { showCalendar })).join("")}</ul></div>`).join("")
     : `<p class="empty">Niente in programma nei prossimi giorni.</p>`;
 
   $("#calendar-source").textContent =
@@ -164,6 +211,15 @@ function renderCalendar(calendar) {
     calendar?.source === "google" ? "Google Calendar" :
     calendar?.message ?? "";
 }
+
+$("#calendar-filter").addEventListener("click", (e) => {
+  const button = e.target.closest("button[data-calendar]");
+  if (!button) return;
+  calendarFilter = button.dataset.calendar;
+  try { localStorage.setItem("dashboard-calendar-filter", calendarFilter); } catch {}
+  if (lastCalendar) renderCalendar(lastCalendar);
+  restartAutoHome();
+});
 
 function renderTasks(tasks) {
   const open = tasks.filter((t) => !t.done);

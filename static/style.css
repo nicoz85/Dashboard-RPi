@@ -109,6 +109,16 @@ h2 {
 .scroll { overflow-y: auto; scrollbar-width: none; }
 .scroll::-webkit-scrollbar { display: none; }
 
+.calendar-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 16px; }
+.calendar-filter:empty { display: none; }
+.calendar-filter button {
+  background: transparent; border: 1px solid var(--line); border-radius: 999px;
+  color: var(--muted); font: inherit; font-size: 13px; letter-spacing: .08em;
+  padding: 6px 14px; cursor: pointer; min-height: 34px;
+}
+.calendar-filter button.active {
+  background: var(--accent); border-color: var(--accent); color: var(--paper);
+}
 .calendar-grid { flex: 1; display: grid; grid-template-columns: .92fr 1.08fr; gap: 48px; min-height: 0; }
 .cal-col { display: flex; flex-direction: column; min-height: 0; }
 .cal-col .rows, .cal-col .scroll { overflow-y: auto; scrollbar-width: none; }

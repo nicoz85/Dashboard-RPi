@@ -99,6 +99,13 @@ class CalendarTests(unittest.TestCase):
              "end": {"dateTime": "2027-01-10T11:00:00+01:00"}}, "Lavoro")
         self.assertFalse(timed["all_day"])
         self.assertEqual(timed["calendar"], "Lavoro")
+        self.assertEqual(timed["calendar_id"], "Lavoro")
+        with_id = normalize_google_event(
+            {"id": "3", "summary": "X",
+             "start": {"dateTime": "2027-01-10T10:00:00+01:00"},
+             "end": {"dateTime": "2027-01-10T11:00:00+01:00"}},
+            "Lavoro", "lavoro@example.com")
+        self.assertEqual(with_id["calendar_id"], "lavoro@example.com")
         all_day = normalize_google_event(
             {"id": "2", "summary": "Festa", "start": {"date": "2027-01-11"},
              "end": {"date": "2027-01-12"}})
@@ -137,7 +144,13 @@ class HttpSmokeTests(unittest.TestCase):
                 with urllib.request.urlopen(request) as resp:
                     self.assertTrue(json.load(resp)["task"]["done"])
                 with urllib.request.urlopen(base + "/api/calendar") as resp:
-                    self.assertEqual(json.load(resp)["source"], "demo")
+                    payload = json.load(resp)
+                    self.assertEqual(payload["source"], "demo")
+                    # Il filtro "Tutti / solo questo calendario" ha bisogno
+                    # dell'elenco calendari e dell'ID su ogni evento.
+                    self.assertGreaterEqual(len(payload["calendars"]), 2)
+                    self.assertTrue(all(e.get("calendar_id")
+                                        for e in payload["events"]))
             finally:
                 server.shutdown()
 
