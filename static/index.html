@@ -124,6 +124,23 @@
     </div>
   </div>
 
+  <!-- Cambio luogo dalla Config: nome scritto, coordinate cercate dal Pi -->
+  <div id="place-editor" class="leave-popup" hidden role="dialog" aria-labelledby="place-title">
+    <div class="leave-card">
+      <div class="leave-kicker">Luogo</div>
+      <h1 id="place-title">Cambia luogo</h1>
+      <div class="leave-lines">Scrivi il nome della località, per esempio “Cerro Maggiore” o “Como”. Le coordinate le cerca il Raspberry e restano solo su questo dispositivo.</div>
+      <form id="place-form" autocomplete="off">
+        <input id="place-input" type="text" maxlength="80" aria-label="Nome della località">
+        <div class="leave-actions">
+          <button type="submit" class="primary">Cerca e salva</button>
+          <button type="button" id="place-cancel">Annulla</button>
+        </div>
+      </form>
+      <div id="place-result" class="config-check-result"></div>
+    </div>
+  </div>
+
   <!-- Pulsanti di scorrimento: sul pannello touch lo swipe verticale
        non sempre viene riconosciuto, questi funzionano sempre. -->
   <div id="scroll-buttons" hidden>

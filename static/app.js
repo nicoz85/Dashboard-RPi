@@ -477,6 +477,7 @@ const CONFIG_DEFS = [
   { key: "display.show_italian_holidays", label: "Festività italiane in calendario", type: "bool" },
 ];
 let settings = null;
+let places = {};
 
 function shiftTime(value, deltaMinutes) {
   const [h, m] = String(value || "00:00").split(":").map(Number);
@@ -533,6 +534,23 @@ function renderConfig() {
     row.appendChild(btn);
     list.append(row, result);
   }
+  const placesTitle = document.createElement("h2");
+  placesTitle.className = "config-group"; placesTitle.textContent = "Luoghi";
+  list.appendChild(placesTitle);
+  for (const place of [
+    { which: "from", label: "Partenza (lavoro)" },
+    { which: "to", label: "Arrivo (casa)" },
+    { which: "weather", label: "Meteo home" },
+  ]) {
+    const row = document.createElement("div"); row.className = "config-row";
+    const label = document.createElement("span"); label.className = "config-label";
+    label.textContent = `${place.label}: ${places[place.which] || "—"}`;
+    const btn = document.createElement("button"); btn.type = "button";
+    btn.className = "toggle"; btn.textContent = "Cambia";
+    btn.addEventListener("click", () => openPlaceEditor(place));
+    row.append(label, btn);
+    list.appendChild(row);
+  }
   for (const def of CONFIG_DEFS) {
     if (def.group) {
       const h = document.createElement("h2");
@@ -575,6 +593,7 @@ async function loadSettings() {
     const res = await fetch("/api/settings");
     const data = await res.json();
     settings = data.settings;
+    places = data.places || {};
     if (data.version) {
       $("#config-status").textContent = `Versione ${data.version}`;
     }
@@ -628,3 +647,35 @@ for (const selector of ["#next-days", "#today-events", "#task-list", "#config-li
     el.addEventListener(ev, () => { drag = null; });
   }
 }
+
+/* Cambio luogo: si scrive il nome, il Pi cerca le coordinate. */
+let placeWhich = null;
+function openPlaceEditor(place) {
+  placeWhich = place.which;
+  $("#place-title").textContent = place.label;
+  $("#place-input").value = places[place.which] || "";
+  $("#place-result").textContent = "";
+  $("#place-editor").hidden = false;
+  $("#place-input").focus();
+}
+$("#place-cancel").addEventListener("click", () => { $("#place-editor").hidden = true; });
+$("#place-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("#place-input").value.trim();
+  if (!name) return;
+  $("#place-result").textContent = "Cerco…";
+  try {
+    const res = await fetch("/api/settings/place", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ which: placeWhich, name }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Salvataggio non riuscito");
+    $("#place-result").textContent = `✓ Salvato: ${data.place.name}`;
+    await loadSettings();
+    loadState();
+    setTimeout(() => { $("#place-editor").hidden = true; }, 900);
+  } catch (err) {
+    $("#place-result").textContent = `✗ ${err.message}`;
+  }
+});

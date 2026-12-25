@@ -110,6 +110,35 @@ class Dashboard:
             payload["summary"] = self.leave.summary(now)
         return payload
 
+    def geocode(self, name: str) -> dict | None:
+        """Nome di luogo -> coordinate, via Open-Meteo (gratis, senza chiave)."""
+        import urllib.parse
+        import urllib.request
+        url = ("https://geocoding-api.open-meteo.com/v1/search?"
+               + urllib.parse.urlencode(
+                   {"name": name, "count": 1, "language": "it", "format": "json"}))
+        try:
+            with urllib.request.urlopen(url, timeout=8) as response:
+                results = json.load(response).get("results") or []
+        except (OSError, ValueError):
+            return None
+        if not results:
+            return None
+        first = results[0]
+        label = first.get("name", name)
+        if first.get("admin1"):
+            label = f"{label} ({first['admin1']})"
+        return {"name": label, "latitude": first["latitude"],
+                "longitude": first["longitude"]}
+
+    def places(self) -> dict:
+        leave = self.config.get("leave_reminder", {})
+        return {
+            "from": (leave.get("from") or {}).get("name", ""),
+            "to": (leave.get("to") or {}).get("name", ""),
+            "weather": self.config.get("location_name", ""),
+        }
+
     def version(self) -> str:
         """Versione installata: commit Git corto e data, es. '0494ff1 · 2026-12-25'."""
         try:
@@ -165,7 +194,8 @@ def make_handler(dashboard: Dashboard):
                 return self.send_json({"ok": True})
             if path == "/api/settings":
                 return self.send_json({"settings": editable_settings(dashboard.config),
-                                       "version": dashboard.version()})
+                                       "version": dashboard.version(),
+                                       "places": dashboard.places()})
             if path == "/api/state":
                 return self.send_json(dashboard.state())
             if path == "/api/weather":
@@ -199,6 +229,27 @@ def make_handler(dashboard: Dashboard):
         def do_POST(self):
             path = urlparse(self.path).path
             try:
+                if path == "/api/settings/place":
+                    payload = self.read_json()
+                    which = payload.get("which")
+                    name = " ".join(str(payload.get("name", "")).split())[:80]
+                    if which not in ("from", "to", "weather") or not name:
+                        return self.send_json({"error": "Luogo non valido."}, 400)
+                    place = dashboard.geocode(name)
+                    if place is None:
+                        return self.send_json({"error":
+                            f"Luogo '{name}' non trovato. Controlla il nome e riprova."}, 404)
+                    if which == "weather":
+                        dashboard.config["location_name"] = place["name"]
+                        dashboard.config["latitude"] = place["latitude"]
+                        dashboard.config["longitude"] = place["longitude"]
+                        dashboard.weather._cache = None
+                    else:
+                        dashboard.config["leave_reminder"][which] = place
+                        dashboard.leave._travel_cache = None
+                        dashboard.leave._weather_cache = None
+                    save_local_config(dashboard.config)
+                    return self.send_json({"place": place})
                 if path == "/api/check/tomtom":
                     dashboard.leave._travel_cache = None  # prova vera, non cache
                     travel = dashboard.leave.travel()

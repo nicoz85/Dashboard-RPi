@@ -298,3 +298,9 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
 #config-list, #next-days, #task-list { padding-right: 72px; }
 #scroll-buttons { right: 12px; }
 #scroll-buttons button { width: 48px; height: 48px; }
+
+#place-input {
+  width: 100%; margin-top: 16px; background: transparent; color: var(--ink);
+  border: 0; border-bottom: 2px solid var(--accent); outline: 0;
+  font: inherit; font-size: 24px; padding: 10px 2px; user-select: text;
+}
