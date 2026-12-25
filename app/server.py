@@ -185,6 +185,24 @@ def make_handler(dashboard: Dashboard):
         def do_POST(self):
             path = urlparse(self.path).path
             try:
+                if path == "/api/check/tomtom":
+                    dashboard.leave._travel_cache = None  # prova vera, non cache
+                    travel = dashboard.leave.travel()
+                    if travel.get("available"):
+                        message = (f"TomTom funziona: {travel['minutes']} minuti, "
+                                   f"{travel['distance_km']} km col traffico di adesso.")
+                        return self.send_json({"ok": True, "message": message})
+                    if not travel.get("configured"):
+                        return self.send_json({"ok": False, "message":
+                            "Nessuna chiave TomTom configurata su questo dispositivo."})
+                    return self.send_json({"ok": False, "message":
+                        "TomTom non risponde: " + travel.get("error_message", "errore sconosciuto") + "."})
+                if path == "/api/check/google":
+                    status = google_status(dashboard.config)
+                    if status["connected"]:
+                        return self.send_json({"ok": True, "message":
+                            "Google collegato: credenziali e token presenti sul dispositivo."})
+                    return self.send_json({"ok": False, "message": status["message"]})
                 if path == "/api/settings":
                     settings = apply_settings(dashboard.config, self.read_json())
                     save_local_config(dashboard.config)

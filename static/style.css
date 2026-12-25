@@ -245,7 +245,13 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
 }
 
 /* ---------- Config ---------- */
-.config-list { flex: 1; min-height: 0; }
+.config-list {
+  flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  padding-right: 6px;
+}
+.config-list::-webkit-scrollbar { display: none; }
+.config-check-result { font-size: 15px; color: var(--muted); padding: 6px 0 2px; }
 .config-group { padding: 14px 0 4px; }
 .config-row {
   display: flex; align-items: center; gap: 14px;

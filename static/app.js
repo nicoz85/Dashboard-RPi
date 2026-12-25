@@ -506,6 +506,33 @@ function renderConfig() {
   const list = $("#config-list");
   if (!settings) { list.innerHTML = '<p class="empty">Caricamento…</p>'; return; }
   list.innerHTML = "";
+  const checksTitle = document.createElement("h2");
+  checksTitle.className = "config-group"; checksTitle.textContent = "Verifiche";
+  list.appendChild(checksTitle);
+  for (const check of [
+    { path: "/api/check/tomtom", label: "Chiave TomTom (traffico)" },
+    { path: "/api/check/google", label: "Collegamento Google" },
+  ]) {
+    const row = document.createElement("div"); row.className = "config-row";
+    const label = document.createElement("span"); label.className = "config-label";
+    label.textContent = check.label; row.appendChild(label);
+    const btn = document.createElement("button"); btn.type = "button";
+    btn.className = "toggle"; btn.textContent = "Verifica";
+    const result = document.createElement("div"); result.className = "config-check-result";
+    btn.addEventListener("click", async () => {
+      btn.textContent = "Verifico…"; result.textContent = "";
+      try {
+        const res = await fetch(check.path, { method: "POST" });
+        const data = await res.json();
+        result.textContent = (data.ok ? "✓ " : "✗ ") + data.message;
+      } catch {
+        result.textContent = "✗ Verifica non riuscita: dashboard non raggiungibile.";
+      }
+      btn.textContent = "Verifica";
+    });
+    row.appendChild(btn);
+    list.append(row, result);
+  }
   for (const def of CONFIG_DEFS) {
     if (def.group) {
       const h = document.createElement("h2");
