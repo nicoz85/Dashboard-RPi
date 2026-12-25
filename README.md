@@ -8,6 +8,8 @@ Tre pagine, si cambia con uno swipe o toccando la navigazione in basso:
 2. **Calendario** — agenda di oggi e dei prossimi giorni, festività nazionali italiane incluse (calcolate in locale, Pasqua e Pasquetta comprese, senza bisogno del calendario festività di Google; in più Sant'Abbondio (31 agosto, patrono di Como) e Sant'Ambrogio (7 dicembre, patrono di Milano), modificabili in configurazione). Se sono collegati più calendari, in alto compaiono i pulsanti **Tutti** e uno per ciascun calendario — festività comprese: toccandone uno si vede solo quel calendario (anche nei "Prossimi impegni" della home), e la scelta resta salvata sul dispositivo.
 3. **Attività** — lista da fare, con aggiunta, spunta ed eliminazione dal touch.
 
+Nei giorni lavorativi alle **19:00** compare il popup **“È ora di uscire”**: meteo di Cerro Maggiore e Como, pioggia prevista nelle due ore successive, vento, nebbia o brina se presenti, distanza e tempo di percorrenza IPG Photonics → Como (percorso OSRM/OpenStreetMap senza traffico, affiancato dal tempo tipico configurato di 40 minuti). Niente frasi motivazionali, solo fatti. Si può uscire, rimandare due volte di 15 minuti, oppure parcheggiare un pensiero che diventa un'attività per domani. Nei weekend e nelle festività il popup non compare. Dalle **20:00** il pannello va in standby (schermata nera e retroilluminazione al minimo dove possibile) e si riaccende toccandolo; se è ancora sera, dopo 5 minuti torna in standby da solo, fino alle 07:00.
+
 La grafica è ispirata all'e-ink: fondo grigio carta opaco, mai bianco luminoso, inchiostro morbido, filetti sottili, tipografia grande, un solo accento verde spento. Niente gradienti, ombre o animazioni continue: deve stare tra monitor e tastiera senza illuminare la scrivania o dare fastidio. Dalle 21:30 passa da sola a una modalità notte ancora più attenuata.
 
 > Per ora calendario e attività mostrano **dati demo** (etichettati come tali), mentre il meteo è reale. Il collegamento a Google Calendar e Google Tasks è una fase successiva, già predisposta ma non ancora attiva: vedi [docs/google-setup.md](docs/google-setup.md).
@@ -88,6 +90,8 @@ Le impostazioni stanno in `config.json` (copia di `config.example.json`, esclusa
 | `display.local_holidays` | Festività locali aggiuntive, una per riga con `month`, `day` e `name` (default: Sant'Abbondio 31/8 e Sant'Ambrogio 7/12) |
 | `display.show_italian_holidays` | `true` mostra le festività italiane calcolate in locale (default); mettilo a `false` se usi già il calendario festività di Google, per non vederle doppie |
 | `display.night_mode` | Orari e intensità della modalità notte |
+| `leave_reminder` | Avviso uscita: `time` (default `19:00`), `prewarn_minutes`, `days` (1=lunedì…7=domenica), `snooze_minutes`, `max_snoozes`, `typical_minutes`, punti `from`/`to` del tragitto. Le coordinate precise di casa vanno solo nel `config.json` locale, mai nel repository |
+| `display_sleep` | Standby serale: `start` (default `20:00`), `end` (`07:00`), `resleep_minutes`, `brightness_percent` della retroilluminazione |
 | `google.calendar_ids` | `["all"]` per tutti i calendari dell'account, oppure la lista degli ID da mostrare |
 
 Dopo una modifica: `systemctl --user restart dashboard-rpi`.
@@ -109,7 +113,7 @@ Non ancora collegati. La predisposizione è pronta: permessi minimi (calendario 
 - Nessun dato personale nel repository: gli eventi e le attività demo sono inventati.
 - `config.json`, `data/` e qualsiasi credenziale Google sono in `.gitignore`.
 - Il backend è raggiungibile solo dal Pi stesso (`127.0.0.1`).
-- L'unica chiamata esterna attuale è il meteo a Open-Meteo con le coordinate configurate.
+- Le chiamate esterne attuali sono il meteo a Open-Meteo e il percorso stradale a OSRM/OpenStreetMap, con le coordinate configurate per meteo e tragitto.
 
 ## Sviluppo
 
@@ -117,6 +121,8 @@ Non ancora collegati. La predisposizione è pronta: permessi minimi (calendario 
 python3 -m unittest discover -s tests -v   # test
 ./scripts/run.sh                            # anteprima locale
 ```
+
+Per provare popup e standby nell'anteprima PC senza aspettare le 19:00 o le 20:00: apri `http://127.0.0.1:8765/?prova=uscita` oppure `http://127.0.0.1:8765/?prova=standby` (tocca/clicca per riaccendere).
 
 Struttura: `app/` backend Python, `static/` interfaccia, `scripts/` installazione/aggiornamento/kiosk, `docs/` architettura e guida Google, `tests/` test automatici.
 

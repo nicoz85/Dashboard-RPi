@@ -249,10 +249,14 @@ async function loadState() {
     $("#demo-badge").hidden = !config.demo_mode;
     $("#status").textContent = state.weather?.stale ? "offline · dati salvati" : "aggiornato";
     renderWeather(state.weather);
+    leaveState = state.leave;
+    if (state.leave?.summary) leaveSummary = state.leave.summary;
     renderCalendar(state.calendar);
     renderTasks(state.tasks);
     applyNightMode();
     restartAutoHome();
+    checkLeave();
+    checkSleep();
   } catch {
     $("#status").textContent = "offline";
   }
@@ -284,3 +288,180 @@ $("#clear-completed").addEventListener("click", () =>
   taskAction("/api/tasks/clear-completed", { method: "POST" }));
 
 goTo(page, { fromUser: false });
+
+
+/* ---------------- Avviso "Ora di uscire" + standby serale ---------------- */
+let leaveState = null;
+let leaveSummary = null;
+const testMode = new URLSearchParams(location.search).get("prova");
+
+function leaveStore() {
+  try { return JSON.parse(localStorage.getItem("dashboard-leave") || "{}"); }
+  catch { return {}; }
+}
+function saveLeaveStore(store) {
+  try { localStorage.setItem("dashboard-leave", JSON.stringify(store)); } catch {}
+}
+function dayKey(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: config?.timezone }).format(now);
+}
+function minutesNow(now = new Date()) {
+  return now.getHours() * 60 + now.getMinutes();
+}
+
+async function ensureLeaveSummary() {
+  if (leaveSummary) return leaveSummary;
+  try {
+    const response = await fetch("/api/leave?force=1", { cache: "no-store" });
+    const payload = await response.json();
+    leaveSummary = payload.summary;
+  } catch { leaveSummary = null; }
+  return leaveSummary;
+}
+
+async function showLeavePopup() {
+  const cfg = config?.leave_reminder ?? {};
+  const store = leaveStore();
+  const snoozes = store.date === dayKey() ? (store.snoozes ?? 0) : 0;
+  $("#leave-kicker").textContent =
+    `${cfg.time ?? "19:00"} · ora di uscire` +
+    (snoozes ? ` · rinvio ${snoozes} di ${cfg.max_snoozes ?? 2}` : "");
+  $("#leave-title").textContent = snoozes >= (cfg.max_snoozes ?? 2)
+    ? "Ultimo avviso: è ora di uscire" : "È ora di uscire";
+  const snoozeBtn = $("#leave-snooze");
+  snoozeBtn.textContent = `Ancora ${cfg.snooze_minutes ?? 15} minuti`;
+  snoozeBtn.disabled = snoozes >= (cfg.max_snoozes ?? 2);
+  $("#leave-popup").hidden = false;
+  const summary = await ensureLeaveSummary();
+  const lines = summary?.lines?.length ? summary.lines
+    : ["Meteo del tragitto non disponibile ora."];
+  $("#leave-lines").innerHTML = lines.map((l) => `<p>${esc(l)}</p>`).join("");
+}
+
+function dismissLeave() {
+  const store = leaveStore();
+  store.date = dayKey();
+  store.dismissed = true;
+  if (testMode === "uscita") store.testDismissed = true;
+  saveLeaveStore(store);
+  $("#leave-popup").hidden = true;
+  $("#leave-banner").hidden = true;
+}
+
+$("#leave-go").addEventListener("click", dismissLeave);
+$("#leave-snooze").addEventListener("click", () => {
+  const cfg = config?.leave_reminder ?? {};
+  const store = leaveStore();
+  if (store.date !== dayKey()) { store.date = dayKey(); store.snoozes = 0; }
+  store.snoozes = (store.snoozes ?? 0) + 1;
+  store.nextAt = Date.now() + (cfg.snooze_minutes ?? 15) * 60 * 1000;
+  saveLeaveStore(store);
+  $("#leave-popup").hidden = true;
+});
+$("#leave-park").addEventListener("click", () => {
+  const form = $("#leave-park-form");
+  form.hidden = !form.hidden;
+  if (!form.hidden) $("#leave-park-input").focus();
+});
+$("#leave-park-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = $("#leave-park-input");
+  const title = input.value.trim();
+  if (title) {
+    await fetch("/api/tasks", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title }),
+    });
+    input.value = "";
+    loadState();
+  }
+  dismissLeave();
+});
+
+function checkLeave(now = new Date()) {
+  if (testMode === "uscita") {
+    if ($("#leave-popup").hidden && !leaveStore().testDismissed) showLeavePopup();
+    return;
+  }
+  const cfg = config?.leave_reminder;
+  if (!cfg?.enabled || !leaveState?.active_today) return;
+  const store = leaveStore();
+  if (store.date === dayKey() && store.dismissed) return;
+  const target = minutesOf(cfg.time ?? "19:00");
+  const current = minutesNow(now);
+  const banner = $("#leave-banner");
+  if (current >= target - (cfg.prewarn_minutes ?? 15) && current < target) {
+    const rain = leaveSummary?.lines?.find((l) => /pioggia|asciutto/i.test(l));
+    banner.textContent = `Alle ${cfg.time} avviso uscita.` + (rain ? ` ${rain}.` : "");
+    banner.hidden = false;
+  } else {
+    banner.hidden = true;
+  }
+  const snoozes = store.date === dayKey() ? (store.snoozes ?? 0) : 0;
+  const nextAt = store.date === dayKey() ? (store.nextAt ?? 0) : 0;
+  if (current >= target && current <= target + 90 &&
+      snoozes <= (cfg.max_snoozes ?? 2) && Date.now() >= nextAt &&
+      $("#leave-popup").hidden) {
+    showLeavePopup();
+  }
+}
+
+/* Standby: dalle 20:00 schermo nero e retroilluminazione al minimo,
+   tocco per riaccendere; se e' ancora fascia serale, dopo qualche
+   minuto torna in standby da solo. */
+let sleeping = false;
+let wakeUntil = 0;
+
+function inSleepWindow(now = new Date()) {
+  const cfg = config?.display_sleep;
+  if (!cfg?.enabled) return false;
+  const current = minutesNow(now);
+  const start = minutesOf(cfg.start ?? "20:00");
+  const end = minutesOf(cfg.end ?? "07:00");
+  return start <= end ? current >= start && current < end
+                      : current >= start || current < end;
+}
+
+async function displayAction(action) {
+  try {
+    await fetch("/api/display", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+  } catch { /* anteprima PC: resta la schermata nera software */ }
+}
+
+function enterSleep() {
+  if (sleeping) return;
+  sleeping = true;
+  $("#sleep-clock").textContent = timeFmt.format(new Date());
+  $("#sleep-overlay").hidden = false;
+  displayAction("sleep");
+}
+function exitSleep() {
+  if (!sleeping) return;
+  sleeping = false;
+  $("#sleep-overlay").hidden = true;
+  displayAction("wake");
+}
+$("#sleep-overlay").addEventListener("click", () => {
+  const cfg = config?.display_sleep ?? {};
+  wakeUntil = Date.now() + (cfg.resleep_minutes ?? 5) * 60 * 1000;
+  exitSleep();
+});
+
+function checkSleep(now = new Date()) {
+  if (testMode === "standby") {
+    if (!sleeping && Date.now() > wakeUntil) enterSleep();
+    return;
+  }
+  if (!config?.display_sleep?.enabled) return;
+  if (inSleepWindow(now)) {
+    if (!sleeping && Date.now() > wakeUntil) enterSleep();
+    if (sleeping) $("#sleep-clock").textContent = timeFmt.format(now);
+  } else if (sleeping) {
+    exitSleep();
+  }
+}
+
+setInterval(() => { checkLeave(); checkSleep(); }, 20 * 1000);

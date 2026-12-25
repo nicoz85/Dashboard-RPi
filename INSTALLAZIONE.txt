@@ -194,7 +194,11 @@ INSTALLAZIONE
      dashboard a ogni accensione e lo riavvia in caso di chiusura
      imprevista;
    - imposta l'avvio automatico di Chromium a tutto schermo al login
-     grafico.
+     grafico;
+   - se trova il controllo della retroilluminazione del pannello,
+     chiede la password sudo per impostare i permessi dello standby
+     serale (gruppo video). Se non riesce, lo standby usa comunque
+     la schermata nera software.
 
    Se lo script segnala che Chromium non e' stato trovato, installarlo
    come indicato nei requisiti minimi e poi rilanciare install.sh:
@@ -258,6 +262,45 @@ alla pagina HOME. Il fondo e' grigio carta opaco, non bianco luminoso,
 per non dare fastidio tra monitor e tastiera. Dalle 21:30 si attenua
 automaticamente con la modalita' notte.
 
+AVVISO "ORA DI USCIRE" E STANDBY SERALE
+---------------------------------------
+
+La dashboard e' pensata per la scrivania in ufficio. Nei giorni
+lavorativi (lunedi-venerdi, festivita' escluse, patroni inclusi):
+
+- alle 18:45 compare un preavviso discreto nella HOME;
+- alle 19:00 compare un popup a tutto schermo "E' ora di uscire",
+  con meteo di Cerro Maggiore (IPG Photonics) e Como, pioggia
+  prevista nelle due ore successive, vento/nebbia/brina se presenti,
+  distanza e tempo di percorrenza verso Como. Il tempo senza
+  traffico viene da OSRM/OpenStreetMap; accanto c'e' il tempo tipico
+  configurato (40 minuti) e l'orario di arrivo stimato. Nessuna
+  frase motivazionale: solo fatti;
+- i pulsanti sono: "Esco", "Ancora 15 minuti" (massimo due rinvii)
+  e "Parcheggia un pensiero", che salva il pensiero come attivita'
+  per domani;
+- dalle 20:00 lo schermo va in standby: schermata nera con orologio
+  tenue e retroilluminazione al minimo, se il pannello lo permette.
+  Toccandolo si riaccende; se e' ancora sera, dopo 5 minuti torna in
+  standby da solo. Alle 07:00 si riaccende comunque.
+
+Orari, giorni, rinvii e punti del tragitto si cambiano in config.json
+(sezioni leave_reminder e display_sleep). Le coordinate precise di
+casa, se si vogliono usare, vanno solo nel config.json locale sul
+Raspberry Pi, mai nel repository GitHub: nel progetto c'e' Como
+centro.
+
+Per provare popup e standby senza aspettare la sera, nell'anteprima
+su PC aprire:
+
+    http://127.0.0.1:8765/?prova=uscita
+    http://127.0.0.1:8765/?prova=standby
+
+Se alle 20:00 lo schermo diventa nero ma la retroilluminazione resta
+accesa, mancano i permessi: rilanciare ./scripts/install.sh e
+riavviare, oppure controllare che l'utente sia nel gruppo video
+(comando: groups).
+
 Per uscire temporaneamente dalla visualizzazione a tutto schermo,
 collegare una tastiera e premere Alt+F4 oppure Ctrl+W. Per riaprirla:
 
@@ -305,6 +348,8 @@ Nel file si possono modificare, tra le altre cose:
 - orari e intensita' della modalita' notte;
 - festivita' italiane: display.show_italian_holidays (true/false) e
   le festivita' locali display.local_holidays (santi patroni);
+- avviso uscita e standby serale (sezioni leave_reminder e
+  display_sleep: orari, giorni, rinvii, tragitto, luminosita');
 - calendari Google da mostrare, quando il collegamento sara' attivo.
 
 Dopo aver modificato config.json, riavviare il servizio con:
@@ -420,5 +465,6 @@ NOTA SULLA PRIVACY
 La dashboard funziona localmente sul Raspberry Pi e non e' esposta alla
 rete di casa: risponde solo sul Pi stesso (127.0.0.1). Configurazione,
 attivita' locali e future credenziali Google non vengono caricate nel
-repository GitHub. L'unica chiamata esterna attuale e' il meteo a
-Open-Meteo con le coordinate configurate.
+repository GitHub. Le chiamate esterne attuali sono il meteo a
+Open-Meteo e il percorso stradale a OSRM/OpenStreetMap, con le
+coordinate configurate per meteo e tragitto.

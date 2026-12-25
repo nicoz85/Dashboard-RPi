@@ -14,7 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.calendar_data import demo_events, group_events_by_day
 from app.config import DEFAULT_CONFIG, deep_merge, load_config, public_config
 from app.google_integration import google_status, normalize_google_event, normalize_google_task
+from app.display import DisplayControl
 from app.holidays import easter_sunday, italian_holidays
+from app.leave import is_leave_day, route_message, summarize_point
 from app.server import Dashboard, make_handler
 from app.tasks import TaskStore
 from app.weather import parse_open_meteo, weather_label
@@ -147,6 +149,69 @@ class CalendarTests(unittest.TestCase):
         self.assertFalse(status["connected"])
 
 
+class LeaveReminderTests(unittest.TestCase):
+    def test_active_only_on_workdays_not_holidays(self):
+        from datetime import date
+        config = json.loads(json.dumps(DEFAULT_CONFIG))
+        self.assertTrue(is_leave_day(date(2026, 12, 28), config))   # lunedi
+        self.assertFalse(is_leave_day(date(2026, 12, 26), config))  # sabato
+        self.assertFalse(is_leave_day(date(2027, 1, 1), config))    # Capodanno
+        self.assertFalse(is_leave_day(date(2027, 12, 7), config))   # Sant'Ambrogio
+        config["leave_reminder"]["enabled"] = False
+        self.assertFalse(is_leave_day(date(2026, 12, 28), config))
+
+    def test_route_weather_summary_and_message(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        now = datetime(2026, 12, 28, 19, 0, tzinfo=ZoneInfo("Europe/Rome"))
+        payload = {
+            "current": {"temperature_2m": 7.2, "apparent_temperature": 5.0,
+                        "weather_code": 3},
+            "hourly": {
+                "time": ["2026-12-28T19:00", "2026-12-28T20:00",
+                         "2026-12-28T21:00"],
+                "precipitation_probability": [10, 70, 80],
+                "precipitation": [0.0, 0.4, 0.6],
+                "wind_gusts_10m": [12, 45, 30],
+                "weather_code": [3, 61, 61],
+            },
+        }
+        departure = summarize_point("Cerro Maggiore", payload, now)
+        self.assertEqual(departure["rain_from"], "20:00")
+        self.assertEqual(departure["rain_probability_2h"], 80)
+        arrival = dict(departure, name="Como", temperature=6.0,
+                       rain_from=None, rain_probability_2h=20, gusts_kmh=10)
+        lines = route_message(
+            departure, arrival,
+            {"available": True, "minutes": 31, "distance_km": 30.5},
+            typical_minutes=40, now=now)
+        text = " ".join(lines)
+        self.assertIn("Pioggia probabile dalle 20:00", text)
+        self.assertIn("Raffiche di vento fino a 45 km/h", text)
+        self.assertIn("circa 40 min di solito (31 senza traffico)", text)
+        self.assertIn("arrivo verso le 19:40", text)
+
+    def test_display_sleep_and_wake_with_fake_backlight(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "backlight"
+            device = root / "rpi_backlight"
+            device.mkdir(parents=True)
+            (device / "brightness").write_text("200")
+            (device / "max_brightness").write_text("255")
+            (device / "bl_power").write_text("0")
+            control = DisplayControl(Path(tmp) / "data", backlight_root=root)
+            result = control.sleep(brightness_percent=5)
+            self.assertTrue(result["hardware"])
+            self.assertEqual((device / "brightness").read_text(), "13")
+            result = control.wake()
+            self.assertTrue(result["hardware"])
+            self.assertEqual((device / "brightness").read_text(), "200")
+            self.assertEqual((device / "bl_power").read_text(), "0")
+            missing = DisplayControl(Path(tmp) / "data",
+                                     backlight_root=Path(tmp) / "vuoto")
+            self.assertFalse(missing.sleep()["hardware"])
+
+
 class HttpSmokeTests(unittest.TestCase):
     def test_endpoints_and_task_flow(self):
         config = json.loads(json.dumps(DEFAULT_CONFIG))
@@ -172,6 +237,14 @@ class HttpSmokeTests(unittest.TestCase):
                     headers={"Content-Type": "application/json"})
                 with urllib.request.urlopen(request) as resp:
                     self.assertTrue(json.load(resp)["task"]["done"])
+                with urllib.request.urlopen(base + "/api/leave") as resp:
+                    self.assertIn("active_today", json.load(resp))
+                request = urllib.request.Request(
+                    base + "/api/display", method="POST",
+                    data=json.dumps({"action": "sleep"}).encode(),
+                    headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(request) as resp:
+                    self.assertIn("hardware", json.load(resp))
                 with urllib.request.urlopen(base + "/api/calendar") as resp:
                     payload = json.load(resp)
                     self.assertEqual(payload["source"], "demo")

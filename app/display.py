@@ -1,0 +1,88 @@
+"""Standby serale del pannello: retroilluminazione al minimo o spenta.
+
+Sul pannello touch originale la retroilluminazione si comanda da
+/sys/class/backlight/*/brightness e bl_power (1 = spenta, 0 = accesa).
+Serve il permesso di scrittura: lo prepara install.sh con una regola
+udev per il gruppo video. Se l'hardware o i permessi mancano (per
+esempio nell'anteprima su PC), si dichiara hardware=False e il
+frontend usa comunque la schermata nera software, che si risveglia
+al tocco.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+
+class DisplayControl:
+    def __init__(self, data_dir: Path, backlight_root: str | Path = "/sys/class/backlight"):
+        self.data_dir = Path(data_dir)
+        self.root = Path(backlight_root)
+        self._saved_brightness: int | None = None
+
+    def _device(self) -> Path | None:
+        try:
+            devices = sorted(p for p in self.root.iterdir() if p.is_dir())
+        except OSError:
+            return None
+        return devices[0] if devices else None
+
+    def _read_int(self, path: Path) -> int | None:
+        try:
+            return int(path.read_text().strip())
+        except (OSError, ValueError):
+            return None
+
+    def _write(self, path: Path, value: int) -> bool:
+        try:
+            path.write_text(str(value))
+            return True
+        except OSError:
+            return False
+
+    def _state_path(self) -> Path:
+        return self.data_dir / "display.json"
+
+    def sleep(self, brightness_percent: int = 5) -> dict:
+        device = self._device()
+        if device is None:
+            return {"hardware": False, "reason": "nessun controllo retroilluminazione"}
+        current = self._read_int(device / "brightness")
+        maximum = self._read_int(device / "max_brightness") or 255
+        if current is not None and current > 0:
+            self._saved_brightness = current
+            try:
+                self.data_dir.mkdir(parents=True, exist_ok=True)
+                self._state_path().write_text(
+                    json.dumps({"brightness": current}), encoding="utf-8")
+            except OSError:
+                pass
+        target = max(0, min(maximum, round(maximum * brightness_percent / 100)))
+        wrote_brightness = self._write(device / "brightness", target)
+        wrote_power = False
+        if target == 0:
+            wrote_power = self._write(device / "bl_power", 1)
+        if wrote_brightness or wrote_power:
+            return {"hardware": True, "brightness": target, "max_brightness": maximum}
+        return {"hardware": False,
+                "reason": "permesso negato sulla retroilluminazione"}
+
+    def wake(self) -> dict:
+        device = self._device()
+        if device is None:
+            return {"hardware": False, "reason": "nessun controllo retroilluminazione"}
+        maximum = self._read_int(device / "max_brightness") or 255
+        restore = self._saved_brightness
+        if restore is None:
+            try:
+                restore = int(json.loads(
+                    self._state_path().read_text(encoding="utf-8"))["brightness"])
+            except (OSError, ValueError, KeyError, TypeError):
+                restore = maximum
+        wrote_power = self._write(device / "bl_power", 0)
+        wrote_brightness = self._write(
+            device / "brightness", max(1, min(maximum, restore)))
+        if wrote_power or wrote_brightness:
+            return {"hardware": True, "brightness": restore}
+        return {"hardware": False,
+                "reason": "permesso negato sulla retroilluminazione"}

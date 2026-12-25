@@ -4,8 +4,16 @@
     "auto_home_seconds": 120,
     "show_italian_holidays": true,
     "local_holidays": [
-      { "month": 8, "day": 31, "name": "Sant'Abbondio (patrono di Como)" },
-      { "month": 12, "day": 7, "name": "Sant'Ambrogio (patrono di Milano)" }
+      {
+        "month": 8,
+        "day": 31,
+        "name": "Sant'Abbondio (patrono di Como)"
+      },
+      {
+        "month": 12,
+        "day": 7,
+        "name": "Sant'Ambrogio (patrono di Milano)"
+      }
     ],
     "night_mode": {
       "dim_opacity": 0.28,
@@ -35,5 +43,37 @@
     "host": "127.0.0.1",
     "port": 8765
   },
-  "timezone": "Europe/Rome"
+  "timezone": "Europe/Rome",
+  "leave_reminder": {
+    "enabled": true,
+    "time": "19:00",
+    "prewarn_minutes": 15,
+    "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "snooze_minutes": 15,
+    "max_snoozes": 2,
+    "typical_minutes": 40,
+    "from": {
+      "name": "Cerro Maggiore (IPG Photonics)",
+      "latitude": 45.5978,
+      "longitude": 8.9652
+    },
+    "to": {
+      "name": "Como",
+      "latitude": 45.8081,
+      "longitude": 9.0852
+    }
+  },
+  "display_sleep": {
+    "enabled": true,
+    "start": "20:00",
+    "end": "07:00",
+    "resleep_minutes": 5,
+    "brightness_percent": 5
+  }
 }

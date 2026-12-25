@@ -1,0 +1,216 @@
+"""Promemoria "Ora di uscire": meteo del tragitto e tempo di percorrenza.
+
+Meteo da Open-Meteo (senza chiave) per partenza e arrivo, percorso da
+OSRM/OpenStreetMap (senza chiave, senza traffico in tempo reale: per
+questo si mostra anche il tempo tipico configurato). Nessun messaggio
+motivazionale: solo fatti utili per decidere quando partire.
+"""
+from __future__ import annotations
+
+import json
+import time
+import urllib.parse
+import urllib.request
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from app.holidays import italian_holidays
+from app.weather import weather_label
+
+
+def is_leave_day(day: date, config: dict) -> bool:
+    """Vero nei giorni lavorativi impostati, festività escluse."""
+    leave = config.get("leave_reminder", {})
+    if not leave.get("enabled", True):
+        return False
+    if day.isoweekday() not in leave.get("days", [1, 2, 3, 4, 5]):
+        return False
+    local = config.get("display", {}).get("local_holidays")
+    return not italian_holidays(day, day, local)
+
+
+def _hourly_window(payload: dict, now: datetime, hours: int = 2) -> list[dict]:
+    hourly = payload.get("hourly") or {}
+    times = hourly.get("time") or []
+    rows = []
+    for i, stamp in enumerate(times):
+        try:
+            when = datetime.fromisoformat(stamp)
+        except (TypeError, ValueError):
+            continue
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=now.tzinfo)
+        if now - timedelta(minutes=59) <= when <= now + timedelta(hours=hours):
+            rows.append({
+                "time": when,
+                "rain_probability": _at(hourly.get("precipitation_probability"), i),
+                "precipitation": _at(hourly.get("precipitation"), i),
+                "gusts_kmh": _at(hourly.get("wind_gusts_10m"), i),
+                "code": _at(hourly.get("weather_code"), i),
+            })
+    return rows
+
+
+def _at(values, index):
+    if isinstance(values, list) and index < len(values):
+        return values[index]
+    return None
+
+
+def summarize_point(name: str, payload: dict, now: datetime) -> dict:
+    current = payload.get("current") or {}
+    window = _hourly_window(payload, now)
+    rain_from = None
+    max_probability = None
+    max_gusts = None
+    for row in window:
+        prob = row["rain_probability"]
+        if prob is not None:
+            max_probability = max(max_probability or 0, prob)
+        if row["gusts_kmh"] is not None:
+            max_gusts = max(max_gusts or 0, row["gusts_kmh"])
+        wet = (prob is not None and prob >= 50) or \
+            (row["precipitation"] is not None and row["precipitation"] >= 0.2)
+        if wet and rain_from is None and row["time"] >= now - timedelta(minutes=30):
+            rain_from = row["time"]
+    return {
+        "name": name,
+        "temperature": current.get("temperature_2m"),
+        "feels_like": current.get("apparent_temperature"),
+        "label": weather_label(current.get("weather_code")),
+        "code": current.get("weather_code"),
+        "rain_probability_2h": max_probability,
+        "rain_from": rain_from.strftime("%H:%M") if rain_from else None,
+        "gusts_kmh": max_gusts,
+    }
+
+
+def route_message(departure: dict, arrival: dict, travel: dict,
+                  typical_minutes: int, now: datetime) -> list[str]:
+    """Righe fattuali per il popup, senza frasi motivazionali."""
+    lines = []
+    for point in (departure, arrival):
+        temp = point.get("temperature")
+        temp_text = f"{round(temp)}°" if temp is not None else "—°"
+        lines.append(f"{point['name']}: {temp_text}, {point['label'].lower()}")
+    rain_times = [p["rain_from"] for p in (departure, arrival) if p.get("rain_from")]
+    max_prob = max([p.get("rain_probability_2h") or 0
+                    for p in (departure, arrival)], default=0)
+    if rain_times:
+        lines.append(f"Pioggia probabile dalle {min(rain_times)} "
+                     f"(probabilità fino al {round(max_prob)}% nelle prossime 2 ore)")
+    elif max_prob >= 30:
+        lines.append(f"Possibile pioggia nelle prossime 2 ore "
+                     f"(probabilità fino al {round(max_prob)}%)")
+    else:
+        lines.append("Asciutto nelle prossime 2 ore")
+    gusts = max([p.get("gusts_kmh") or 0 for p in (departure, arrival)], default=0)
+    if gusts >= 40:
+        lines.append(f"Raffiche di vento fino a {round(gusts)} km/h")
+    temps = [p["temperature"] for p in (departure, arrival)
+             if p.get("temperature") is not None]
+    if temps and min(temps) <= 2:
+        lines.append("Temperature vicine allo zero: possibile brina")
+    if any(p.get("code") in (45, 48) for p in (departure, arrival)):
+        lines.append("Nebbia segnalata sul percorso")
+    eta = now + timedelta(minutes=typical_minutes)
+    if travel.get("available"):
+        lines.append(
+            f"Strada: {travel['distance_km']} km, circa {typical_minutes} min "
+            f"di solito ({travel['minutes']} senza traffico). "
+            f"Partendo ora, arrivo verso le {eta.strftime('%H:%M')}")
+    else:
+        lines.append(f"Strada: circa {typical_minutes} min di solito. "
+                     f"Partendo ora, arrivo verso le {eta.strftime('%H:%M')}")
+    return lines
+
+
+class LeaveService:
+    """Meteo del tragitto + percorso, con cache e fallback dichiarati."""
+
+    def __init__(self, config: dict, opener=None):
+        self.config = config
+        self.opener = opener or urllib.request.urlopen
+        self._weather_cache: dict | None = None
+        self._weather_at = 0.0
+        self._travel_cache: dict | None = None
+        self._travel_at = 0.0
+
+    def _get_json(self, url: str) -> dict:
+        request = urllib.request.Request(
+            url, headers={"User-Agent": "dashboard-rpi/0.1 (personal dashboard)"})
+        with self.opener(request, timeout=8) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    def _point_payload(self, point: dict) -> dict:
+        params = {
+            "latitude": point["latitude"],
+            "longitude": point["longitude"],
+            "current": "temperature_2m,apparent_temperature,weather_code",
+            "hourly": "precipitation_probability,precipitation,"
+                      "wind_gusts_10m,weather_code",
+            "timezone": self.config["timezone"],
+            "forecast_days": 2,
+        }
+        return self._get_json(
+            "https://api.open-meteo.com/v1/forecast?"
+            + urllib.parse.urlencode(params))
+
+    def travel(self) -> dict:
+        if self._travel_cache and time.monotonic() - self._travel_at < 6 * 3600:
+            return self._travel_cache
+        leave = self.config["leave_reminder"]
+        start, end = leave["from"], leave["to"]
+        url = ("https://router.project-osrm.org/route/v1/driving/"
+               f"{start['longitude']},{start['latitude']};"
+               f"{end['longitude']},{end['latitude']}?overview=false")
+        try:
+            payload = self._get_json(url)
+            route = payload["routes"][0]
+            result = {
+                "available": True,
+                "minutes": round(route["duration"] / 60),
+                "distance_km": round(route["distance"] / 1000, 1),
+                "source": "OSRM/OpenStreetMap, senza traffico",
+            }
+        except Exception:
+            result = {"available": False,
+                      "source": "percorso non disponibile, uso il tempo tipico"}
+        self._travel_cache = result
+        self._travel_at = time.monotonic()
+        return result
+
+    def summary(self, now: datetime | None = None) -> dict:
+        tz = ZoneInfo(self.config["timezone"])
+        now = now or datetime.now(tz)
+        if self._weather_cache and time.monotonic() - self._weather_at < 15 * 60:
+            return self._weather_cache
+        leave = self.config["leave_reminder"]
+        try:
+            departure = summarize_point(
+                leave["from"]["name"], self._point_payload(leave["from"]), now)
+            arrival = summarize_point(
+                leave["to"]["name"], self._point_payload(leave["to"]), now)
+            travel = self.travel()
+            result = {
+                "available": True,
+                "departure": departure,
+                "arrival": arrival,
+                "travel": travel,
+                "lines": route_message(
+                    departure, arrival, travel,
+                    int(leave.get("typical_minutes", 40)), now),
+                "updated_at": now.isoformat(),
+            }
+        except Exception as exc:
+            result = {
+                "available": False,
+                "lines": ["Meteo del tragitto non disponibile ora.",
+                          f"Strada: circa {int(leave.get('typical_minutes', 40))} "
+                          "min di solito."],
+                "error": type(exc).__name__,
+                "updated_at": now.isoformat(),
+            }
+        self._weather_cache = result
+        self._weather_at = time.monotonic()
+        return result

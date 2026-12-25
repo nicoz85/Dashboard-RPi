@@ -30,6 +30,32 @@ DEFAULT_CONFIG = {
             "dim_opacity": 0.28,
         },
     },
+    # Avviso "Ora di uscire": popup all'ora impostata nei giorni
+    # lavorativi, con meteo del tragitto e tempo di percorrenza.
+    # Le coordinate di casa NON vanno nel repository: qui c'e' Como
+    # centro; nel config.json locale si possono precisare.
+    "leave_reminder": {
+        "enabled": True,
+        "time": "19:00",
+        "prewarn_minutes": 15,
+        "days": [1, 2, 3, 4, 5],  # 1=lunedi ... 7=domenica
+        "snooze_minutes": 15,
+        "max_snoozes": 2,
+        "typical_minutes": 40,
+        "from": {"name": "Cerro Maggiore (IPG Photonics)",
+                 "latitude": 45.5978, "longitude": 8.9652},
+        "to": {"name": "Como", "latitude": 45.8081, "longitude": 9.0852},
+    },
+    # Standby serale del pannello: schermo al minimo/spento dalle 20:00,
+    # si riaccende toccandolo e torna in standby dopo qualche minuto
+    # finche' non arriva l'ora di fine.
+    "display_sleep": {
+        "enabled": True,
+        "start": "20:00",
+        "end": "07:00",
+        "resleep_minutes": 5,
+        "brightness_percent": 5,
+    },
     "google": {
         "enabled": False,
         "calendar_ids": ["all"],
@@ -71,5 +97,12 @@ def public_config(config: dict) -> dict:
         "demo_mode": bool(config["demo_mode"]),
         "refresh": config["refresh"],
         "display": config["display"],
+        # Del promemoria uscita servono orari e nomi, non le coordinate
+        # precise che l'utente puo' aver messo nel config locale.
+        "leave_reminder": {
+            k: v for k, v in config.get("leave_reminder", {}).items()
+            if k not in ("from", "to")
+        },
+        "display_sleep": config.get("display_sleep", {}),
         "google_enabled": bool(config.get("google", {}).get("enabled")),
     }

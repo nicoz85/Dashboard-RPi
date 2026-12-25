@@ -17,14 +17,16 @@ import sys
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.calendar_data import demo_events, group_events_by_day
 from app.config import PROJECT_ROOT, load_config, public_config
+from app.display import DisplayControl
 from app.holidays import italian_holidays
+from app.leave import LeaveService, is_leave_day
 from app.google_integration import GoogleNotConfigured, fetch_google_events, google_status
 from app.tasks import TaskStore
 from app.weather import WeatherService
@@ -38,6 +40,8 @@ class Dashboard:
         data_dir = data_dir or Path(os.environ.get("DASHBOARD_DATA_DIR", PROJECT_ROOT / "data"))
         self.tasks = TaskStore(data_dir / "tasks.json", seed_demo=bool(config["demo_mode"]))
         self.weather = WeatherService(config)
+        self.leave = LeaveService(config)
+        self.display = DisplayControl(data_dir)
 
     def calendar(self) -> dict:
         message = None
@@ -84,6 +88,24 @@ class Dashboard:
         return {"source": source, "events": events, "calendars": calendars,
                 "days": group_events_by_day(events, self.config["timezone"])}
 
+    def leave_payload(self, force: bool = False) -> dict:
+        tz = ZoneInfo(self.config["timezone"])
+        now = datetime.now(tz)
+        leave = self.config.get("leave_reminder", {})
+        active = is_leave_day(now.date(), self.config)
+        payload = {"active_today": active, "summary": None}
+        # Il meteo del tragitto si scarica solo nella fascia serale
+        # utile (o su richiesta esplicita, per la prova del popup).
+        try:
+            hour, minute = [int(x) for x in str(leave.get("time", "19:00")).split(":")]
+            target = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+            in_window = target - timedelta(minutes=75) <= now <= target + timedelta(minutes=90)
+        except (TypeError, ValueError):
+            in_window = False
+        if leave.get("enabled", True) and (force or (active and in_window)):
+            payload["summary"] = self.leave.summary(now)
+        return payload
+
     def state(self) -> dict:
         tz = ZoneInfo(self.config["timezone"])
         return {
@@ -92,6 +114,7 @@ class Dashboard:
             "weather": self.weather.get(),
             "calendar": self.calendar(),
             "tasks": self.tasks.list(),
+            "leave": self.leave_payload(),
             "google": google_status(self.config),
         }
 
@@ -132,6 +155,9 @@ def make_handler(dashboard: Dashboard):
                 return self.send_json(dashboard.calendar())
             if path == "/api/tasks":
                 return self.send_json({"tasks": dashboard.tasks.list()})
+            if path == "/api/leave":
+                force = parse_qs(urlparse(self.path).query).get("force") == ["1"]
+                return self.send_json(dashboard.leave_payload(force=force))
             if path in ("/", "/index.html"):
                 return self.serve_file(STATIC_DIR / "index.html")
             if path.startswith("/static/"):
@@ -154,6 +180,15 @@ def make_handler(dashboard: Dashboard):
         def do_POST(self):
             path = urlparse(self.path).path
             try:
+                if path == "/api/display":
+                    action = self.read_json().get("action")
+                    sleep_cfg = dashboard.config.get("display_sleep", {})
+                    if action == "sleep":
+                        return self.send_json(dashboard.display.sleep(
+                            int(sleep_cfg.get("brightness_percent", 5))))
+                    if action == "wake":
+                        return self.send_json(dashboard.display.wake())
+                    return self.send_json({"error": "Azione non valida"}, 400)
                 if path == "/api/tasks":
                     task = dashboard.tasks.add(self.read_json().get("title", ""))
                     return self.send_json({"task": task}, 201)

@@ -73,6 +73,20 @@ if [ -d "$HOME/.config/labwc" ]; then
   fi
 fi
 
+# 4) Permessi retroilluminazione per lo standby serale (20:00 -> tocco).
+# Senza questa regola la dashboard usa solo la schermata nera software.
+if [ -d /sys/class/backlight ] && [ -n "$(ls /sys/class/backlight 2>/dev/null)" ]; then
+  if echo 'SUBSYSTEM=="backlight", ACTION=="add|change", RUN+="/bin/chgrp video /sys/class/backlight/%k/brightness /sys/class/backlight/%k/bl_power", RUN+="/bin/chmod 664 /sys/class/backlight/%k/brightness /sys/class/backlight/%k/bl_power"' \
+      | sudo tee /etc/udev/rules.d/99-dashboard-backlight.rules >/dev/null 2>&1; then
+    sudo udevadm control --reload-rules 2>/dev/null || true
+    sudo udevadm trigger --subsystem-match=backlight 2>/dev/null || true
+    sudo usermod -aG video "$USER" 2>/dev/null || true
+    echo "Permessi retroilluminazione impostati (gruppo video; attivi dal prossimo login)."
+  else
+    echo "Nota: permessi retroilluminazione non impostati; lo standby usera' la schermata nera software."
+  fi
+fi
+
 if ! command -v chromium-browser >/dev/null 2>&1 && ! command -v chromium >/dev/null 2>&1; then
   echo "Attenzione: Chromium non trovato. Installalo con:"
   echo "  sudo apt update && sudo apt install -y chromium-browser"
