@@ -88,7 +88,18 @@ Terminal=false
 Categories=Utility;
 EOF
 chmod +x "$DESKTOP_DIR/Dashboard.desktop"
-echo "Collegamento 'Dashboard' creato sul desktop."
+cat > "$DESKTOP_DIR/Aggiorna-Dashboard.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Aggiorna Dashboard
+Comment=Scarica l'ultima versione da GitHub e riapri la dashboard
+Exec=$PROJECT_DIR/scripts/update-desktop.sh
+Icon=system-software-update
+Terminal=false
+Categories=Utility;
+EOF
+chmod +x "$DESKTOP_DIR/Aggiorna-Dashboard.desktop"
+echo "Collegamenti 'Dashboard' e 'Aggiorna Dashboard' creati sul desktop."
 
 # 4) Permessi retroilluminazione per lo standby serale (20:00 -> tocco).
 # Senza questa regola la dashboard usa solo la schermata nera software.
