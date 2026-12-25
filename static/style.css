@@ -292,3 +292,9 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
   border: 1.5px solid var(--muted); background: var(--paper-soft);
   color: var(--ink); font: inherit; font-size: 20px; cursor: pointer;
 }
+
+/* I pulsanti ▲▼ stanno in basso a destra: le liste lasciano loro
+   spazio a destra, cosi' non coprono i pulsanti + e le spunte. */
+#config-list, #next-days, #task-list { padding-right: 72px; }
+#scroll-buttons { right: 12px; }
+#scroll-buttons button { width: 48px; height: 48px; }
