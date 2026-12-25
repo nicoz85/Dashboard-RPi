@@ -24,6 +24,7 @@ function goTo(next, { fromUser = true } = {}) {
   navButtons.forEach((btn, i) => btn.classList.toggle("active", i === page));
   history.replaceState(null, "", HASHES[page]);
   if (fromUser) restartAutoHome();
+  $("#scroll-buttons").hidden = page === 0;
 }
 navButtons.forEach((btn) => btn.addEventListener("click", () => goTo(Number(btn.dataset.page))));
 /* Manutenzione dal touch: niente tastiera sul pannello. */
@@ -578,3 +579,26 @@ async function loadSettings() {
   renderConfig();
 }
 loadSettings();
+
+/* Pulsanti ▲▼: scorrono la lista della pagina corrente.
+   Tocco singolo = un passo; tenendo premuto scorre in continuo. */
+function currentScroller() {
+  if (page === 1) return $("#next-days");
+  if (page === 2) return $("#task-list");
+  if (page === 3) return $("#config-list");
+  return null;
+}
+function bindScrollButton(id, delta) {
+  const btn = $(id);
+  let timer = null;
+  const step = () => currentScroller()?.scrollBy({ top: delta, behavior: "smooth" });
+  btn.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); step();
+    timer = setInterval(step, 350);
+  });
+  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) {
+    btn.addEventListener(ev, () => clearInterval(timer));
+  }
+}
+bindScrollButton("#scroll-up", -260);
+bindScrollButton("#scroll-down", 260);

@@ -281,3 +281,14 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
 #today-events::-webkit-scrollbar, #next-days::-webkit-scrollbar,
 #task-list::-webkit-scrollbar { display: none; }
 .cal-col { min-height: 0; }
+
+#scroll-buttons {
+  position: fixed; right: 10px; bottom: calc(var(--nav-h) + 14px); z-index: 35;
+  display: flex; flex-direction: column; gap: 10px;
+}
+#scroll-buttons[hidden] { display: none; }
+#scroll-buttons button {
+  width: 52px; height: 52px; border-radius: 50%;
+  border: 1.5px solid var(--muted); background: var(--paper-soft);
+  color: var(--ink); font: inherit; font-size: 20px; cursor: pointer;
+}
