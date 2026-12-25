@@ -274,26 +274,9 @@ lavorativi (lunedi-venerdi, festivita' escluse, patroni inclusi):
   prevista nelle due ore successive e vento/nebbia/brina se
   presenti. Nessuna frase motivazionale: solo fatti;
 - il tempo di percorrenza verso Como compare solo se e' quello
-  effettivo col traffico in tempo reale. Per averlo serve una
-  chiave TomTom gratuita: e' come una password che identifica il
-  tuo account gratuito e permette alla dashboard di chiedere a
-  TomTom "quanto ci vuole ora, col traffico?". Si crea cosi':
-  1. vai su my.tomtom.com e registrati gratis (niente carta);
-  2. entra nella sezione "API & SDK Keys": c'e' gia' una chiave
-     pronta, "My first API key"; copiala;
-  3. sul Raspberry Pi, dalla cartella Dashboard-RPi, esegui:
-         python3 scripts/set-tomtom-key.py
-     incolla la chiave quando la chiede (non si vede mentre la
-     incolli): lo script la prova subito con una richiesta vera e
-     la salva nel config.json locale solo se funziona. La chiave
-     resta sul Raspberry Pi: mai su GitHub, mai in chat;
-  4. riavvia la dashboard (sudo reboot).
-  Senza chiave non viene mostrato nessun tempo: un valore teorico
-  senza traffico o fisso non aiuta a decidere. Se la chiave c'e' ma
-  la comunicazione con TomTom fallisce, il popup lo dice in chiaro,
-  per esempio "Tempo di percorrenza non disponibile: connessione a
-  TomTom non riuscita" oppure "la chiave TomTom non e' valida":
-  niente codici strani, niente tempi inventati;
+  effettivo col traffico in tempo reale, tramite la chiave TomTom
+  gratuita spiegata nella sezione dedicata qui sotto. Senza chiave
+  non viene mostrato nessun tempo;
 - i pulsanti sono solo "Esco" e "Ancora 15 minuti" (massimo due
   rinvii): niente campi da scrivere, sul pannello non c'e' tastiera;
 - dalle 20:00 lo schermo va in standby: schermata nera con orologio
@@ -306,6 +289,67 @@ Orari, giorni, rinvii e punti del tragitto si cambiano in config.json
 casa, se si vogliono usare, vanno solo nel config.json locale sul
 Raspberry Pi, mai nel repository GitHub: nel progetto c'e' Como
 centro.
+
+
+CHIAVE TOMTOM PER IL TEMPO DI PERCORRENZA COL TRAFFICO
+------------------------------------------------------
+
+A cosa serve
+  TomTom sa quanto traffico c'e' adesso sulle strade. Alle 19:00 la
+  dashboard gli chiede: "Da Cerro Maggiore a Como, quanto ci vuole
+  in questo momento?". Per rispondere, TomTom vuole sapere chi sta
+  chiedendo: la chiave e' come una password che identifica il tuo
+  account gratuito. Non si paga niente, non serve la carta di
+  credito e la dashboard fa una o due richieste al giorno, molto
+  sotto il limite gratuito.
+
+Passo 1 - Crea l'account gratuito
+  1. Vai su https://my.tomtom.com
+  2. Registrati gratis con la tua email e una password.
+  3. Se arriva una email di conferma, aprila e conferma l'account.
+
+Passo 2 - Copia la chiave
+  1. Entra su my.tomtom.com con il tuo account.
+  2. Apri la sezione "API & SDK Keys".
+  3. C'e' gia' una chiave pronta, chiamata "My first API key":
+     copiala. Se non ci fosse, creane una nuova con il pulsante di
+     creazione chiave, dalle un nome (per esempio Dashboard-RPi) e,
+     se chiede quali servizi abilitare, abilita Routing/Traffico.
+  4. Non incollare la chiave in chat e non metterla su GitHub:
+     deve restare solo sul tuo Raspberry Pi.
+
+Passo 3 - Metti la chiave sul Raspberry Pi
+  Dalla cartella del progetto sul Raspberry Pi:
+
+      cd ~/Dashboard-RPi
+      python3 scripts/set-tomtom-key.py
+
+  Incolla la chiave quando la chiede e premi Invio. Mentre la
+  incolli non si vede niente a schermo: e' normale, e' per non
+  mostrarla a chi guarda.
+  Lo script la prova subito con una richiesta vera di percorso col
+  traffico:
+  - se funziona, la salva nel file config.json locale e stampa
+    "Chiave valida e salvata" con il tempo di prova;
+  - se non funziona, NON la salva e dice in chiaro perche'.
+
+Passo 4 - Riavvia la dashboard
+      sudo reboot
+  Dal prossimo avviso delle 19:00 il popup mostrera' anche una riga
+  come: "Strada ora: 43 min col traffico (30,5 km). Partendo ora,
+  arrivo verso le 19:43".
+
+Se qualcosa va storto
+  Se la chiave c'e' ma la comunicazione con TomTom fallisce, il
+  popup lo dichiara in chiaro, per esempio:
+  - "Tempo di percorrenza non disponibile: connessione a TomTom non
+    riuscita (rete assente o servizio irraggiungibile)."
+  - "Tempo di percorrenza non disponibile: la chiave TomTom non e'
+    valida o non ha il permesso per il traffico."
+  - "Tempo di percorrenza non disponibile: limite giornaliero
+    gratuito TomTom raggiunto."
+  Niente codici strani e niente tempi inventati. Per cambiare
+  chiave basta rilanciare python3 scripts/set-tomtom-key.py.
 
 Per provare popup e standby senza aspettare la sera, nell'anteprima
 su PC aprire:
