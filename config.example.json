@@ -57,7 +57,6 @@
     ],
     "snooze_minutes": 15,
     "max_snoozes": 2,
-    "typical_minutes": 40,
     "from": {
       "name": "Cerro Maggiore (IPG Photonics)",
       "latitude": 45.5978,
@@ -67,7 +66,8 @@
       "name": "Como",
       "latitude": 45.8081,
       "longitude": 9.0852
-    }
+    },
+    "tomtom_api_key": ""
   },
   "display_sleep": {
     "enabled": true,

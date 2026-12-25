@@ -358,26 +358,6 @@ $("#leave-snooze").addEventListener("click", () => {
   saveLeaveStore(store);
   $("#leave-popup").hidden = true;
 });
-$("#leave-park").addEventListener("click", () => {
-  const form = $("#leave-park-form");
-  form.hidden = !form.hidden;
-  if (!form.hidden) $("#leave-park-input").focus();
-});
-$("#leave-park-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const input = $("#leave-park-input");
-  const title = input.value.trim();
-  if (title) {
-    await fetch("/api/tasks", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title }),
-    });
-    input.value = "";
-    loadState();
-  }
-  dismissLeave();
-});
-
 function checkLeave(now = new Date()) {
   if (testMode === "uscita") {
     if ($("#leave-popup").hidden && !leaveStore().testDismissed) showLeavePopup();

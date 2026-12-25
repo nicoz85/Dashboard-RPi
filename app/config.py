@@ -41,7 +41,9 @@ DEFAULT_CONFIG = {
         "days": [1, 2, 3, 4, 5],  # 1=lunedi ... 7=domenica
         "snooze_minutes": 15,
         "max_snoozes": 2,
-        "typical_minutes": 40,
+        # Tempo effettivo col traffico: solo con chiave TomTom gratuita
+        # nel config.json locale. Senza chiave, nessun tempo mostrato.
+        "tomtom_api_key": "",
         "from": {"name": "Cerro Maggiore (IPG Photonics)",
                  "latitude": 45.5978, "longitude": 8.9652},
         "to": {"name": "Como", "latitude": 45.8081, "longitude": 9.0852},
@@ -101,7 +103,7 @@ def public_config(config: dict) -> dict:
         # precise che l'utente puo' aver messo nel config locale.
         "leave_reminder": {
             k: v for k, v in config.get("leave_reminder", {}).items()
-            if k not in ("from", "to")
+            if k not in ("from", "to", "tomtom_api_key")
         },
         "display_sleep": config.get("display_sleep", {}),
         "google_enabled": bool(config.get("google", {}).get("enabled")),

@@ -1,9 +1,11 @@
 """Promemoria "Ora di uscire": meteo del tragitto e tempo di percorrenza.
 
-Meteo da Open-Meteo (senza chiave) per partenza e arrivo, percorso da
-OSRM/OpenStreetMap (senza chiave, senza traffico in tempo reale: per
-questo si mostra anche il tempo tipico configurato). Nessun messaggio
-motivazionale: solo fatti utili per decidere quando partire.
+Meteo da Open-Meteo (senza chiave) per partenza e arrivo. Il tempo di
+percorrenza si mostra solo se e' quello effettivo col traffico in
+tempo reale (TomTom, chiave gratuita nel config locale): un tempo
+teorico senza traffico o un valore fisso "di solito" non servono a
+decidere, quindi senza chiave non si mostra nessun tempo. Nessun
+messaggio motivazionale: solo fatti utili per decidere quando partire.
 """
 from __future__ import annotations
 
@@ -86,7 +88,7 @@ def summarize_point(name: str, payload: dict, now: datetime) -> dict:
 
 
 def route_message(departure: dict, arrival: dict, travel: dict,
-                  typical_minutes: int, now: datetime) -> list[str]:
+                  now: datetime) -> list[str]:
     """Righe fattuali per il popup, senza frasi motivazionali."""
     lines = []
     for point in (departure, arrival):
@@ -113,15 +115,12 @@ def route_message(departure: dict, arrival: dict, travel: dict,
         lines.append("Temperature vicine allo zero: possibile brina")
     if any(p.get("code") in (45, 48) for p in (departure, arrival)):
         lines.append("Nebbia segnalata sul percorso")
-    eta = now + timedelta(minutes=typical_minutes)
     if travel.get("available"):
+        eta = now + timedelta(minutes=travel["minutes"])
         lines.append(
-            f"Strada: {travel['distance_km']} km, circa {typical_minutes} min "
-            f"di solito ({travel['minutes']} senza traffico). "
+            f"Strada ora: {travel['minutes']} min col traffico "
+            f"({travel['distance_km']} km). "
             f"Partendo ora, arrivo verso le {eta.strftime('%H:%M')}")
-    else:
-        lines.append(f"Strada: circa {typical_minutes} min di solito. "
-                     f"Partendo ora, arrivo verso le {eta.strftime('%H:%M')}")
     return lines
 
 
@@ -157,25 +156,36 @@ class LeaveService:
             + urllib.parse.urlencode(params))
 
     def travel(self) -> dict:
-        if self._travel_cache and time.monotonic() - self._travel_at < 6 * 3600:
+        """Tempo effettivo col traffico (TomTom). Senza chiave o in
+        caso di errore: non disponibile, e il popup non mostra tempi."""
+        if self._travel_cache and time.monotonic() - self._travel_at < 10 * 60:
             return self._travel_cache
         leave = self.config["leave_reminder"]
+        api_key = (leave.get("tomtom_api_key") or "").strip()
+        if not api_key:
+            result = {"available": False,
+                      "source": "nessuna chiave per il traffico in tempo reale"}
+            self._travel_cache = result
+            self._travel_at = time.monotonic()
+            return result
         start, end = leave["from"], leave["to"]
-        url = ("https://router.project-osrm.org/route/v1/driving/"
-               f"{start['longitude']},{start['latitude']};"
-               f"{end['longitude']},{end['latitude']}?overview=false")
+        locations = (f"{start['latitude']},{start['longitude']}:"
+                     f"{end['latitude']},{end['longitude']}")
+        params = {"key": api_key, "traffic": "true", "travelMode": "car"}
+        url = ("https://api.tomtom.com/routing/1/calculateRoute/"
+               + locations + "/json?" + urllib.parse.urlencode(params))
         try:
             payload = self._get_json(url)
-            route = payload["routes"][0]
+            summary = payload["routes"][0]["summary"]
             result = {
                 "available": True,
-                "minutes": round(route["duration"] / 60),
-                "distance_km": round(route["distance"] / 1000, 1),
-                "source": "OSRM/OpenStreetMap, senza traffico",
+                "minutes": round(summary["travelTimeInSeconds"] / 60),
+                "distance_km": round(summary["lengthInMeters"] / 1000, 1),
+                "source": "TomTom, traffico in tempo reale",
             }
         except Exception:
             result = {"available": False,
-                      "source": "percorso non disponibile, uso il tempo tipico"}
+                      "source": "traffico in tempo reale non disponibile"}
         self._travel_cache = result
         self._travel_at = time.monotonic()
         return result
@@ -197,17 +207,13 @@ class LeaveService:
                 "departure": departure,
                 "arrival": arrival,
                 "travel": travel,
-                "lines": route_message(
-                    departure, arrival, travel,
-                    int(leave.get("typical_minutes", 40)), now),
+                "lines": route_message(departure, arrival, travel, now),
                 "updated_at": now.isoformat(),
             }
         except Exception as exc:
             result = {
                 "available": False,
-                "lines": ["Meteo del tragitto non disponibile ora.",
-                          f"Strada: circa {int(leave.get('typical_minutes', 40))} "
-                          "min di solito."],
+                "lines": ["Meteo del tragitto non disponibile ora."],
                 "error": type(exc).__name__,
                 "updated_at": now.isoformat(),
             }

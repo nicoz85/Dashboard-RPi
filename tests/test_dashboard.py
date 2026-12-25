@@ -183,13 +183,18 @@ class LeaveReminderTests(unittest.TestCase):
                        rain_from=None, rain_probability_2h=20, gusts_kmh=10)
         lines = route_message(
             departure, arrival,
-            {"available": True, "minutes": 31, "distance_km": 30.5},
-            typical_minutes=40, now=now)
+            {"available": True, "minutes": 43, "distance_km": 30.5},
+            now=now)
         text = " ".join(lines)
         self.assertIn("Pioggia probabile dalle 20:00", text)
         self.assertIn("Raffiche di vento fino a 45 km/h", text)
-        self.assertIn("circa 40 min di solito (31 senza traffico)", text)
-        self.assertIn("arrivo verso le 19:40", text)
+        self.assertIn("Strada ora: 43 min col traffico", text)
+        self.assertIn("arrivo verso le 19:43", text)
+        # Senza tempo effettivo col traffico, nessun tempo mostrato.
+        lines = route_message(departure, arrival,
+                              {"available": False}, now=now)
+        self.assertNotIn("Strada", " ".join(lines))
+        self.assertNotIn("min", " ".join(lines))
 
     def test_display_sleep_and_wake_with_fake_backlight(self):
         with tempfile.TemporaryDirectory() as tmp:

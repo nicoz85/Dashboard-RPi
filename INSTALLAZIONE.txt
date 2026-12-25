@@ -271,14 +271,16 @@ lavorativi (lunedi-venerdi, festivita' escluse, patroni inclusi):
 - alle 18:45 compare un preavviso discreto nella HOME;
 - alle 19:00 compare un popup a tutto schermo "E' ora di uscire",
   con meteo di Cerro Maggiore (IPG Photonics) e Como, pioggia
-  prevista nelle due ore successive, vento/nebbia/brina se presenti,
-  distanza e tempo di percorrenza verso Como. Il tempo senza
-  traffico viene da OSRM/OpenStreetMap; accanto c'e' il tempo tipico
-  configurato (40 minuti) e l'orario di arrivo stimato. Nessuna
-  frase motivazionale: solo fatti;
-- i pulsanti sono: "Esco", "Ancora 15 minuti" (massimo due rinvii)
-  e "Parcheggia un pensiero", che salva il pensiero come attivita'
-  per domani;
+  prevista nelle due ore successive e vento/nebbia/brina se
+  presenti. Nessuna frase motivazionale: solo fatti;
+- il tempo di percorrenza verso Como compare solo se e' quello
+  effettivo col traffico in tempo reale: serve una chiave gratuita
+  TomTom (account su developer.tomtom.com) da mettere nel
+  config.json locale, campo leave_reminder.tomtom_api_key. Senza
+  chiave non viene mostrato nessun tempo: un valore teorico senza
+  traffico o fisso non aiuta a decidere;
+- i pulsanti sono solo "Esco" e "Ancora 15 minuti" (massimo due
+  rinvii): niente campi da scrivere, sul pannello non c'e' tastiera;
 - dalle 20:00 lo schermo va in standby: schermata nera con orologio
   tenue e retroilluminazione al minimo, se il pannello lo permette.
   Toccandolo si riaccende; se e' ancora sera, dopo 5 minuti torna in
@@ -466,5 +468,6 @@ La dashboard funziona localmente sul Raspberry Pi e non e' esposta alla
 rete di casa: risponde solo sul Pi stesso (127.0.0.1). Configurazione,
 attivita' locali e future credenziali Google non vengono caricate nel
 repository GitHub. Le chiamate esterne attuali sono il meteo a
-Open-Meteo e il percorso stradale a OSRM/OpenStreetMap, con le
-coordinate configurate per meteo e tragitto.
+Open-Meteo e, solo con chiave TomTom configurata, il percorso col
+traffico a TomTom, con le coordinate configurate per meteo e
+tragitto.
