@@ -10,8 +10,13 @@ if [ ! -d .git ]; then
   exit 1
 fi
 
+# Il chmod +x dell'installazione cambia solo i permessi degli script:
+# Git non deve trattarlo come modifica che blocca l'aggiornamento.
+git config core.fileMode false
+
 echo "Scarico l'ultima versione…"
 git pull --ff-only
+chmod +x scripts/*.sh
 
 if systemctl --user list-unit-files dashboard-rpi.service >/dev/null 2>&1; then
   echo "Riavvio il servizio dashboard-rpi…"
