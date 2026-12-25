@@ -24,7 +24,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.calendar_data import demo_events, group_events_by_day
+from app.calendar_data import group_events_by_day
 from app.config import (PROJECT_ROOT, apply_settings, editable_settings,
                         load_config, public_config, save_local_config)
 from app.display import DisplayControl
@@ -41,7 +41,7 @@ class Dashboard:
     def __init__(self, config: dict, data_dir: Path | None = None):
         self.config = config
         data_dir = data_dir or Path(os.environ.get("DASHBOARD_DATA_DIR", PROJECT_ROOT / "data"))
-        self.tasks = TaskStore(data_dir / "tasks.json", seed_demo=bool(config["demo_mode"]))
+        self.tasks = TaskStore(data_dir / "tasks.json")
         self.weather = WeatherService(config)
         self.leave = LeaveService(config)
         self.display = DisplayControl(data_dir)
@@ -53,11 +53,12 @@ class Dashboard:
                 source, events = "google", fetch_google_events(self.config)
             except GoogleNotConfigured as exc:
                 source, events, message = "google-not-connected", [], str(exc)
-        elif self.config["demo_mode"]:
-            source, events = "demo", demo_events(self.config["timezone"])
         else:
+            # Niente dati demo: se Google non e' collegato, il calendario
+            # resta vuoto e lo dichiara, cosi' una perdita di connessione
+            # si vede subito invece di essere mascherata.
             source, events = "none", []
-            message = "Nessuna sorgente calendario collegata."
+            message = "Google non collegato"
         # Festività italiane calcolate in locale, come calendario a sé:
         # compaiono anche senza Google e il filtro può nasconderle.
         # Se l'account Google ha già il suo calendario festività, si

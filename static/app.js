@@ -215,7 +215,6 @@ function renderCalendar(calendar) {
     : `<p class="empty">Niente in programma nei prossimi giorni.</p>`;
 
   $("#calendar-source").textContent =
-    calendar?.source === "demo" ? "dati demo" :
     calendar?.source === "google" ? "Google Calendar" :
     calendar?.message ?? "";
 }
@@ -254,7 +253,7 @@ async function loadState() {
     config = state.config;
     setFormatters(config.timezone); lastMinute = ""; tickClock();
     $("#home-place").textContent = config.location_name;
-    $("#demo-badge").hidden = !config.demo_mode;
+    $("#demo-badge").hidden = true;
     $("#status").textContent = state.weather?.stale ? "offline · dati salvati" : "aggiornato";
     renderWeather(state.weather);
     leaveState = state.leave;

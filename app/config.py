@@ -12,7 +12,7 @@ DEFAULT_CONFIG = {
     "longitude": 9.0852,
     "timezone": "Europe/Rome",
     "language": "it-IT",
-    "demo_mode": True,
+    "demo_mode": False,
     "server": {"host": "127.0.0.1", "port": 8765},
     "refresh": {"state_seconds": 300, "weather_minutes": 30},
     "display": {

@@ -21,18 +21,15 @@ class TaskStore:
     Google Tasks senza cambiare il frontend.
     """
 
-    def __init__(self, path: str | Path, seed_demo: bool = False):
+    def __init__(self, path: str | Path):
         self.path = Path(path)
         self.lock = threading.Lock()
-        if seed_demo and not self.path.exists():
-            now = _now()
-            self._write(
-                [
-                    {"id": uuid.uuid4().hex, "title": title, "done": False,
-                     "created_at": now, "completed_at": None, "source": "demo"}
-                    for title in DEMO_TASKS
-                ]
-            )
+        # Rimuove eventuali attività demo create dalle prime versioni.
+        if self.path.exists():
+            tasks = self._read()
+            kept = [t for t in tasks if t.get("source") != "demo"]
+            if len(kept) != len(tasks):
+                self._write(kept)
 
     def list(self) -> list[dict]:
         with self.lock:
