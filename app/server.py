@@ -109,6 +109,18 @@ class Dashboard:
             payload["summary"] = self.leave.summary(now)
         return payload
 
+    def version(self) -> str:
+        """Versione installata: commit Git corto e data, es. '0494ff1 · 2026-12-25'."""
+        try:
+            out = subprocess.run(
+                ["git", "-C", str(PROJECT_ROOT), "log", "-1",
+                 "--format=%h · %cs"],
+                capture_output=True, text=True, timeout=5)
+            text = out.stdout.strip()
+            return text if out.returncode == 0 and text else "versione sconosciuta"
+        except (OSError, subprocess.TimeoutExpired):
+            return "versione sconosciuta"
+
     def state(self) -> dict:
         tz = ZoneInfo(self.config["timezone"])
         return {
@@ -151,7 +163,8 @@ def make_handler(dashboard: Dashboard):
             if path == "/api/health":
                 return self.send_json({"ok": True})
             if path == "/api/settings":
-                return self.send_json({"settings": editable_settings(dashboard.config)})
+                return self.send_json({"settings": editable_settings(dashboard.config),
+                                       "version": dashboard.version()})
             if path == "/api/state":
                 return self.send_json(dashboard.state())
             if path == "/api/weather":

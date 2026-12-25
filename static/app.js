@@ -574,7 +574,11 @@ function renderConfig() {
 async function loadSettings() {
   try {
     const res = await fetch("/api/settings");
-    settings = (await res.json()).settings;
+    const data = await res.json();
+    settings = data.settings;
+    if (data.version) {
+      $("#config-status").textContent = `Versione ${data.version}`;
+    }
   } catch { settings = null; }
   renderConfig();
 }
