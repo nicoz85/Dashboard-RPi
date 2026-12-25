@@ -363,7 +363,8 @@ riavviare, oppure controllare che l'utente sia nel gruppo video
 (comando: groups).
 
 Per uscire temporaneamente dalla visualizzazione a tutto schermo,
-collegare una tastiera e premere Alt+F4 oppure Ctrl+W. Per riaprirla:
+toccare i tre puntini nella barra in basso e poi "Esci al desktop"
+(senza tastiera), oppure con una tastiera premere Alt+F4. Per riaprirla:
 
     ~/Dashboard-RPi/scripts/kiosk.sh
 
@@ -378,7 +379,7 @@ eseguire questo unico comando:
 
 Lo script scarica l'ultima versione e riavvia il servizio. Se la
 grafica a schermo non si aggiorna subito, riavviare il Raspberry Pi
-oppure uscire dal tutto schermo con Alt+F4 e rilanciare kiosk.sh.
+oppure uscire dal tutto schermo dai tre puntini in basso e rilanciare kiosk.sh.
 
 La configurazione locale (config.json) e le attivita' salvate sul
 Raspberry Pi non vengono cancellate durante l'aggiornamento. Le nuove

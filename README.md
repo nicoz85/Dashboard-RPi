@@ -62,7 +62,7 @@ Lo script di installazione:
 - registra un servizio systemd utente (`dashboard-rpi`) che avvia il backend a ogni accensione e lo riavvia se si chiude;
 - imposta l'avvio automatico di Chromium a tutto schermo al login grafico (funziona sia con il nuovo ambiente labwc/Wayland sia con X11).
 
-Dopo il riavvio la dashboard compare a tutto schermo. Per uscire dal kiosk: `Alt+F4`, oppure collega una tastiera e premi `Ctrl+W`.
+Dopo il riavvio la dashboard compare a tutto schermo. Per uscire dal kiosk senza tastiera: tocca **•••** nella barra in basso, poi **Esci al desktop**. Con una tastiera collegata funziona anche `Alt+F4`.
 
 Consiglio pratico: in `sudo raspi-config` → *Display Options* disattiva lo spegnimento schermo (screen blanking), così la dashboard resta sempre visibile.
 

@@ -102,10 +102,24 @@
     <span class="sleep-hint">tocca per riaccendere</span>
   </div>
 
+  <!-- MANUTENZIONE: uscita dal kiosk solo col touch, senza tastiera -->
+  <div id="maintenance" class="leave-popup" hidden role="dialog" aria-labelledby="maintenance-title">
+    <div class="leave-card">
+      <div class="leave-kicker">Manutenzione</div>
+      <h1 id="maintenance-title">Esci dalla dashboard?</h1>
+      <div class="leave-lines">Torni al desktop del Raspberry. La dashboard si riaprirà da sola al prossimo riavvio, oppure con lo script kiosk dal terminale.</div>
+      <div class="leave-actions">
+        <button type="button" id="maintenance-exit" class="primary">Esci al desktop</button>
+        <button type="button" id="maintenance-cancel">Annulla</button>
+      </div>
+    </div>
+  </div>
+
   <nav id="nav" aria-label="Pagine">
     <button type="button" data-page="0" class="active">Home</button>
     <button type="button" data-page="1">Calendario</button>
     <button type="button" data-page="2">Attività</button>
+    <button type="button" id="maintenance-open" aria-label="Manutenzione, esci dalla dashboard">•••</button>
   </nav>
 
   <script src="/static/app.js"></script>

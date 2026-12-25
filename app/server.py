@@ -13,7 +13,9 @@ import json
 import mimetypes
 import os
 import re
+import subprocess
 import sys
+import threading
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -180,6 +182,14 @@ def make_handler(dashboard: Dashboard):
         def do_POST(self):
             path = urlparse(self.path).path
             try:
+                if path == "/api/kiosk/exit":
+                    # Solo locale (backend su 127.0.0.1): chiude Chromium kiosk
+                    # per tornare al desktop senza tastiera, dal touch.
+                    def close_browser():
+                        for name in ("chromium", "chromium-browser", "chrome"):
+                            subprocess.run(["pkill", "-x", name], check=False)
+                    threading.Timer(0.5, close_browser).start()
+                    return self.send_json({"ok": True})
                 if path == "/api/display":
                     action = self.read_json().get("action")
                     sleep_cfg = dashboard.config.get("display_sleep", {})

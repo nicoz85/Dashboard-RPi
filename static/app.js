@@ -3,7 +3,7 @@
 
 const $ = (sel) => document.querySelector(sel);
 const track = $("#track");
-const navButtons = [...document.querySelectorAll("#nav button")];
+const navButtons = [...document.querySelectorAll("#nav button[data-page]")];
 const HASHES = ["#home", "#calendario", "#attivita"];
 let page = Math.max(0, HASHES.indexOf(location.hash));
 if (location.hash === "#calendar") page = 1;
@@ -26,6 +26,13 @@ function goTo(next, { fromUser = true } = {}) {
   if (fromUser) restartAutoHome();
 }
 navButtons.forEach((btn) => btn.addEventListener("click", () => goTo(Number(btn.dataset.page))));
+/* Manutenzione dal touch: niente tastiera sul pannello. */
+$("#maintenance-open").addEventListener("click", () => { $("#maintenance").hidden = false; });
+$("#maintenance-cancel").addEventListener("click", () => { $("#maintenance").hidden = true; });
+$("#maintenance-exit").addEventListener("click", async () => {
+  $("#maintenance-exit").textContent = "Esco…";
+  try { await fetch("/api/kiosk/exit", { method: "POST" }); } catch {}
+});
 window.addEventListener("hashchange", () => {
   const idx = HASHES.indexOf(location.hash);
   if (idx >= 0 && idx !== page) goTo(idx);
