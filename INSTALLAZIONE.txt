@@ -489,6 +489,17 @@ Ora o data sbagliate:
   "Localisation Options";
 - verificare che in config.json il fuso sia Europe/Rome.
 
+All'avvio compare la richiesta di password per il "portachiavi"
+(Default Keyring):
+
+- e' Chromium che chiede dove conservare eventuali password salvate;
+  la dashboard non ne ha bisogno. Lasciare il campo vuoto e confermare
+  (se chiede conferma per l'archiviazione non protetta, accettare):
+  non verra' piu' chiesto. In alternativa chiudere la finestra con la X,
+  ma la richiesta puo' ricomparire a ogni avvio.
+- le versioni recenti dello script kiosk avviano Chromium con
+  --password-store=basic proprio per evitare questa richiesta.
+
 Simbolo del fulmine o riavvii improvvisi:
 
 - quasi sempre e' l'alimentatore troppo debole per Pi + pannello:
