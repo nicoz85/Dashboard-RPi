@@ -269,3 +269,15 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
 }
 .config-row button.toggle { width: auto; border-radius: 999px; padding: 0 18px; font-size: 15px; }
 .config-row button.toggle.on { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+
+/* Scorrimento verticale col dito in tutte le pagine con liste lunghe:
+   calendario (entrambe le colonne), attività e config. Lo swipe
+   orizzontale resta il cambio pagina. */
+#today-events, #next-days, #task-list, .config-list {
+  overflow-y: auto; touch-action: pan-y;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  min-height: 0;
+}
+#today-events::-webkit-scrollbar, #next-days::-webkit-scrollbar,
+#task-list::-webkit-scrollbar { display: none; }
+.cal-col { min-height: 0; }
