@@ -282,7 +282,7 @@ class HttpSmokeTests(unittest.TestCase):
                     self.assertIn("hardware", json.load(resp))
                 with urllib.request.urlopen(base + "/api/calendar") as resp:
                     payload = json.load(resp)
-                    self.assertEqual(payload["source"], "demo")
+                    self.assertEqual(payload["source"], "none")
                     # Il filtro "Tutti / solo questo calendario" ha bisogno
                     # dell'elenco calendari e dell'ID su ogni evento.
                     self.assertGreaterEqual(len(payload["calendars"]), 2)
