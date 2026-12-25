@@ -14,7 +14,7 @@ La grafica è ispirata all'e-ink: fondo grigio carta opaco, mai bianco luminoso,
 
 > Per ora calendario e attività mostrano **dati demo** (etichettati come tali), mentre il meteo è reale. Il collegamento a Google Calendar e Google Tasks è una fase successiva, già predisposta ma non ancora attiva: vedi [docs/google-setup.md](docs/google-setup.md).
 >
-> Le istruzioni complete e semplici per installare la dashboard sul Raspberry Pi sono anche nel file di testo [INSTALLAZIONE.txt](INSTALLAZIONE.txt).
+> Le istruzioni complete e semplici per installare la dashboard sul Raspberry Pi sono anche nel file di testo [INSTALLAZIONE.txt](INSTALLAZIONE.txt). Per imparare a usare il terminale del Raspberry — versioni, aggiornamenti di sistema e programmi, rete, servizi, log e controlli di salute — c'è la guida [COMANDI-RASPBERRY.txt](COMANDI-RASPBERRY.txt).
 
 ## Come è fatta
 

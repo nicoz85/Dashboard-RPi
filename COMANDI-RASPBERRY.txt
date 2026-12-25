@@ -1,0 +1,534 @@
+COMANDI PRINCIPALI PER RASPBERRY PI
+Guida pratica per imparare usando la Dashboard-RPi
+====================================================
+
+A chi serve
+-----------
+Questa guida raccoglie i comandi più utili da terminale per capire, controllare
+e mantenere un Raspberry Pi con Raspberry Pi OS. È pensata per chi sta imparando:
+ogni comando è spiegato in parole semplici, con indicazioni su cosa aspettarsi
+e su quando fare attenzione.
+
+I comandi si scrivono nel Terminale e si confermano con INVIO.
+Linux distingue maiuscole e minuscole: "Dashboard-RPi" e "dashboard-rpi"
+sono due nomi diversi.
+
+Tre regole prima di iniziare
+----------------------------
+1. Leggi sempre il comando prima di premere INVIO, soprattutto se inizia
+   con "sudo": significa che stai agendo come amministratore.
+2. Non copiare comandi da internet senza capirli. In particolare evita
+   "rm -rf", "chmod 777" e script scaricati e lanciati alla cieca.
+3. Se un comando mostra molte righe e torna il prompt (la riga che finisce
+   con $), di solito è andato bene. Se leggi "error", "failed" o "not found",
+   copia il messaggio esatto: è l'informazione più utile per chiedere aiuto.
+
+Tasti utili nel Terminale
+-------------------------
+Freccia SU / GIÙ      Richiama i comandi già usati.
+TAB                   Completa automaticamente nomi di file e cartelle.
+CTRL+C                Interrompe il comando in corso.
+CTRL+L                Pulisce lo schermo del Terminale.
+history               Mostra i comandi usati in precedenza.
+
+
+1. ORIENTARSI: DOVE SONO E CHI SONO
+===================================
+
+pwd
+  Mostra la cartella in cui ti trovi ("print working directory").
+  Esempio: /home/pi/Dashboard-RPi
+
+whoami
+  Mostra il nome dell'utente corrente.
+
+hostname
+  Mostra il nome del Raspberry sulla rete.
+
+ls
+  Elenca file e cartelle nella cartella corrente.
+
+ls -la
+  Elenco dettagliato, inclusi i file nascosti (quelli che iniziano con ".").
+  Utile per vedere .gitignore e permessi.
+
+cd Dashboard-RPi
+  Entra nella cartella Dashboard-RPi (se sei nella home).
+
+cd ~
+  Torna alla cartella personale (home). La ~ significa appunto "home".
+
+cd ..
+  Sale di un livello, nella cartella superiore.
+
+tree -L 2
+  Mostra l'albero delle cartelle fino a 2 livelli. Se "tree" non è
+  installato, il sistema te lo dice: non è un errore grave.
+
+
+2. VERSIONI: MODELLO, SISTEMA, KERNEL, PROGRAMMI
+================================================
+
+cat /proc/device-tree/model; echo
+  Mostra il modello esatto del Raspberry.
+  Esempio: Raspberry Pi 3 Model B Rev 1.2
+
+cat /etc/os-release
+  Mostra la versione di Raspberry Pi OS / Debian installata.
+  Le righe importanti sono PRETTY_NAME, VERSION_ID e VERSION_CODENAME
+  (per esempio "bookworm" o "trixie": è il nome in codice della versione).
+
+lsb_release -a
+  Riassunto breve della distribuzione. Se il comando non esiste,
+  usa /etc/os-release qui sopra.
+
+uname -a
+  Mostra kernel, architettura e nome macchina in una riga.
+  Esempio: Linux raspberrypi 6.x ... aarch64 GNU/Linux
+  - "aarch64" = sistema a 64 bit
+  - "armv7l"  = sistema a 32 bit
+
+uname -r
+  Solo la versione del kernel (il "motore" del sistema operativo).
+
+python3 --version
+  Versione di Python. La dashboard richiede Python 3.9 o successivo.
+
+git --version
+  Versione di Git, usato per scaricare e aggiornare la dashboard.
+
+chromium --version
+  Versione di Chromium, il browser che mostra la dashboard a tutto schermo.
+  Se non risponde, prova: chromium-browser --version
+
+vcgencmd version
+  Versione del firmware VideoCore (il software di basso livello della scheda).
+  Sul Raspberry Pi 3 il firmware si aggiorna insieme al sistema con APT:
+  non serve (e non va usato di routine) il comando rpi-update, che installa
+  firmware sperimentale. Vedi sezione 3.
+
+uptime
+  Da quanto tempo il Raspberry è acceso e quanto è carico.
+  I tre numeri finali sono il carico medio: su un Pi 3 (4 core),
+  valori sotto 4 sono normali.
+
+date
+  Data e ora correnti. Se l'ora è sbagliata, la dashboard può mostrare
+  orari strani: controlla fuso orario in raspi-config (sezione 9).
+
+timedatectl
+  Dettagli su data, ora, fuso orario e sincronizzazione automatica (NTP).
+  Cerca "System clock synchronized: yes".
+
+
+3. AGGIORNAMENTI DEL SISTEMA E DEI PROGRAMMI
+============================================
+
+Come funziona, in breve
+-----------------------
+Raspberry Pi OS usa APT, il gestore pacchetti di Debian. Ci sono due passi
+distinti:
+  1) "apt update" scarica solo l'elenco aggiornato dei pacchetti disponibili.
+     Non installa nulla.
+  2) "apt full-upgrade" scarica e installa davvero gli aggiornamenti di
+     sistema, programmi, kernel e firmware stabile.
+
+La documentazione ufficiale Raspberry Pi raccomanda "full-upgrade" invece
+del semplice "upgrade", perché gestisce meglio i cambiamenti di dipendenze.
+
+Controllare se ci sono aggiornamenti (senza installare)
+-------------------------------------------------------
+sudo apt update
+  Aggiorna l'elenco dei pacchetti. Alla fine può dire quanti pacchetti
+  sono aggiornabili, per esempio: "12 packages can be upgraded".
+
+apt list --upgradable
+  Elenca i pacchetti per cui esiste una versione più nuova.
+  Utile per guardare prima di decidere. Non modifica nulla.
+
+Installare gli aggiornamenti
+----------------------------
+sudo apt full-upgrade
+  Installa tutti gli aggiornamenti disponibili. Ti mostra un riepilogo e
+  chiede conferma (S/n): leggi quanti MB scarica e se rimuove qualcosa.
+  Sul Pi 3 può richiedere parecchi minuti: è normale, non spegnere.
+
+sudo apt update && sudo apt full-upgrade
+  I due passi in un unico comando: il secondo parte solo se il primo
+  è riuscito. È il comando "di manutenzione" da usare ogni tanto,
+  per esempio una volta al mese.
+
+Dopo un aggiornamento importante (kernel o firmware) riavvia:
+sudo reboot
+
+Pulizia dopo gli aggiornamenti
+------------------------------
+sudo apt autoremove
+  Rimuove pacchetti non più necessari (vecchie dipendenze).
+  Leggi l'elenco prima di confermare.
+
+sudo apt clean
+  Cancella dalla cache i file .deb già scaricati e installati.
+  Libera spazio sulla scheda SD senza rimuovere programmi.
+
+Installare o rimuovere un programma
+-----------------------------------
+sudo apt install nome-pacchetto
+  Esempio: sudo apt install htop
+  Prima fai "sudo apt update" se non lo fai da tempo.
+
+sudo apt remove nome-pacchetto
+  Rimuove il programma ma lascia i suoi file di configurazione.
+
+apt search parola
+  Cerca pacchetti che contengono quella parola. Non installa nulla.
+
+apt show nome-pacchetto
+  Mostra descrizione, versione e dimensione di un pacchetto.
+
+dpkg -l | grep nome
+  Verifica se un pacchetto è installato e a che versione.
+  Esempio: dpkg -l | grep chromium
+
+Attenzione: cambio di versione maggiore
+---------------------------------------
+"full-upgrade" aggiorna DENTRO la stessa versione maggiore di Raspberry Pi OS
+(per esempio resta su Bookworm). Passare a una versione maggiore nuova
+(per esempio da Bookworm a Trixie) è un'altra operazione: la procedura
+ufficiale consigliata è installare il nuovo sistema su una scheda SD nuova
+con Raspberry Pi Imager, dopo aver salvato i propri file. Non tentare
+salti di versione modificando a mano i sorgenti APT.
+
+Comandi da NON usare di routine
+-------------------------------
+sudo rpi-update
+  Installa kernel e firmware sperimentali/pre-release. Serve a sviluppatori
+  e tester, o quando lo chiede esplicitamente un tecnico Raspberry Pi.
+  Per l'uso normale gli aggiornamenti stabili arrivano con APT.
+
+sudo apt upgrade --allow-downgrades / opzioni forzate varie
+  Se APT propone soluzioni strane, fermati e chiedi: forzare può rompere
+  il sistema.
+
+
+4. ACCENSIONE, RIAVVIO, SPEGNIMENTO
+===================================
+
+sudo reboot
+  Riavvia in modo pulito.
+
+sudo shutdown -h now
+  Spegne subito in modo pulito. Aspetta che il LED verde smetta di
+  lampeggiare prima di staccare l'alimentazione: spegnere "a strappo"
+  può corrompere la scheda SD.
+
+sudo shutdown -h +10
+  Spegne tra 10 minuti.
+
+sudo shutdown -c
+  Annulla uno spegnimento programmato.
+
+
+5. SALUTE DEL SISTEMA: TEMPERATURA, MEMORIA, DISCO, CARICO
+==========================================================
+
+vcgencmd measure_temp
+  Temperatura del processore. Sotto i 70 °C va bene; sopra gli 80 °C
+  il Pi rallenta da solo per proteggersi (throttling).
+
+vcgencmd get_throttled
+  Dice se il Pi ha rallentato per calore o per alimentazione insufficiente.
+  - throttled=0x0  -> tutto a posto, mai successo dall'accensione.
+  - valori diversi da 0x0 -> c'è stato (o c'è) un problema.
+  Sul Pi 3 con pannello touch, la causa più comune è un alimentatore
+  debole: serve 5V da almeno 2,5A e un cavo di buona qualità.
+  Se vedi anche un fulmine giallo sullo schermo, è lo stesso avviso.
+
+free -h
+  Memoria RAM usata e libera, in formato leggibile.
+  La riga "available" dice quanta memoria è davvero disponibile.
+
+df -h
+  Spazio libero sulle partizioni. Controlla la riga montata su "/":
+  se "Use%" supera il 90%, libera spazio (apt clean, vecchi log, file).
+
+du -sh ~/Dashboard-RPi
+  Quanto spazio occupa la cartella della dashboard.
+
+top
+  Processi in tempo reale: CPU e memoria. Esci con q.
+  Ordina per memoria con M (maiuscola), per CPU con P.
+
+htop
+  Come top, ma più leggibile e colorato (se installato). Esci con q
+  o F10. Installazione: sudo apt install htop
+
+ps aux | grep python3
+  Mostra i processi Python attivi: utile per verificare che il backend
+  della dashboard sia in esecuzione.
+
+lsblk
+  Dischi e partizioni riconosciuti (scheda SD, eventuali USB).
+
+lsusb
+  Dispositivi USB collegati.
+
+dmesg | tail -n 30
+  Ultimi messaggi del kernel: utile dopo aver collegato una periferica
+  o se qualcosa non viene riconosciuto. Potrebbe servire sudo.
+
+
+6. RETE: WI-FI, INDIRIZZO IP, CONNESSIONE
+=========================================
+
+hostname -I
+  Indirizzo IP del Raspberry sulla rete di casa (esempio 192.168.1.50).
+  Serve per collegarsi in SSH da un altro computer.
+
+ip a
+  Dettagli di tutte le interfacce di rete. Cerca "wlan0" per il Wi-Fi
+  e "eth0" per il cavo.
+
+iwconfig
+  Stato della connessione Wi-Fi: rete collegata e qualità del segnale.
+  Su alcuni sistemi il comando può non esserci; in alternativa:
+  nmcli device wifi list   (elenco reti Wi-Fi visibili)
+  nmcli connection show    (connessioni configurate)
+
+ping -c 4 192.168.1.1
+  Verifica la connessione verso il router (sostituisci con il suo IP).
+  "-c 4" significa: manda 4 pacchetti e poi fermati.
+
+ping -c 4 open-meteo.com
+  Verifica internet e risoluzione dei nomi (DNS). Se il ping al router
+  funziona ma questo no, il problema è a monte (router/internet/DNS).
+
+curl -I https://example.com
+  Controlla rapidamente se un sito risponde (mostra solo le intestazioni).
+
+Collegarsi da un altro computer (SSH)
+-------------------------------------
+Sul Raspberry, SSH si attiva da: sudo raspi-config -> Interface Options -> SSH.
+Poi dal PC (terminale o PowerShell):
+  ssh pi@192.168.1.50
+(sostituisci utente e IP con i tuoi). La prima volta chiede di confermare
+l'identità del Raspberry: è normale, rispondi yes.
+
+
+7. FILE E CARTELLE: LEGGERE, COPIARE, MODIFICARE
+================================================
+
+cat nome-file
+  Mostra tutto il contenuto di un file di testo.
+  Esempio: cat config.json
+
+less nome-file
+  Mostra il file una pagina alla volta. Frecce per scorrere, q per uscire.
+  Meglio di cat per i file lunghi, per esempio: less INSTALLAZIONE.txt
+
+head -n 20 nome-file
+  Prime 20 righe. tail -n 20 nome-file mostra le ultime 20.
+
+grep parola nome-file
+  Cerca le righe che contengono "parola".
+  Esempio: grep timezone config.json
+
+cp origine destinazione
+  Copia un file. Esempio: cp config.json config.json.bak
+  (ottima abitudine prima di modificare una configurazione).
+
+mv vecchio nuovo
+  Rinomina o sposta un file/cartella.
+
+mkdir nome-cartella
+  Crea una cartella.
+
+rm nome-file
+  Cancella un file. NON c'è cestino nel terminale: cancellato è cancellato.
+  Controlla due volte il nome prima di INVIO.
+
+nano nome-file
+  Editor di testo semplice nel terminale.
+  - CTRL+O poi INVIO: salva
+  - CTRL+X: esce
+  Esempio: nano config.json
+  Attenzione: config.json è in formato JSON; virgole e virgolette contano.
+  Se dopo una modifica la dashboard non parte, confronta con la copia .bak.
+
+chmod +x scripts/*.sh
+  Rende eseguibili gli script (serve dopo aver scaricato il progetto
+  in alcuni casi; l'installazione lo fa già).
+
+ls -l nome-file
+  Mostra permessi, proprietario, dimensione e data di un file.
+
+
+8. SERVIZI E LOG (SYSTEMD)
+==========================
+
+La dashboard gira come servizio utente chiamato "dashboard-rpi".
+"Servizio" significa: parte da solo all'avvio e si riavvia se si chiude.
+
+systemctl --user status dashboard-rpi
+  Stato del servizio: cerca "active (running)" in verde.
+  Se è "failed", le ultime righe mostrano il motivo.
+
+systemctl --user restart dashboard-rpi
+  Riavvia la dashboard (per esempio dopo aver modificato config.json).
+
+systemctl --user stop dashboard-rpi
+  Ferma la dashboard finché non la riavvii o riavvii il Pi.
+
+systemctl --user start dashboard-rpi
+  Avvia la dashboard se era ferma.
+
+journalctl --user -u dashboard-rpi -n 50
+  Ultime 50 righe di log della dashboard: qui finiscono gli errori Python.
+
+journalctl --user -u dashboard-rpi -f
+  Segue il log in tempo reale. Esci con CTRL+C.
+
+systemctl --failed
+  Elenca eventuali servizi di sistema in errore.
+
+Nota: "--user" indica i servizi dell'utente (come la dashboard).
+Senza "--user" si parla dei servizi di sistema, che richiedono sudo.
+
+
+9. CONFIGURAZIONE DEL RASPBERRY (RASPI-CONFIG)
+==============================================
+
+sudo raspi-config
+  Menu di configurazione ufficiale. Si naviga con frecce e INVIO,
+  si esce con Finish / ESC. Le voci più utili per la dashboard:
+  - System Options -> Boot / Auto Login: accesso automatico al desktop
+    (necessario perché Chromium kiosk parta da solo).
+  - Display Options -> Screen Blanking: disattivalo, così lo schermo
+    non si spegne da solo mentre la dashboard deve restare visibile.
+  - Localisation Options: fuso orario (Europe/Rome), lingua, tastiera,
+    paese Wi-Fi.
+  - Interface Options -> SSH: attiva l'accesso remoto da terminale.
+  - Advanced Options -> Expand Filesystem: di solito già fatto in
+    automatico; serve se la scheda SD sembra più piccola del dovuto.
+
+
+10. LA DASHBOARD: COMANDI SPECIFICI DEL PROGETTO
+================================================
+
+Aggiornare la dashboard all'ultima versione su GitHub:
+  ~/Dashboard-RPi/scripts/update.sh
+  Scarica le novità (git pull --ff-only: non forza mai e non perde
+  modifiche) e riavvia il servizio. config.json e attività locali
+  non vengono toccati.
+
+Verificare che il backend risponda:
+  curl http://127.0.0.1:8765/api/health
+  Se risponde con un messaggio di stato, il server è vivo anche se
+  lo schermo mostra altro (in quel caso il problema è Chromium/kiosk).
+
+Vedere a che versione è il progetto sul Pi:
+  cd ~/Dashboard-RPi && git log -1 --oneline
+  Mostra l'ultimo commit scaricato: confrontabile con GitHub.
+
+Controllare se ci sono modifiche locali non salvate:
+  cd ~/Dashboard-RPi && git status
+  "nothing to commit, working tree clean" = tutto come su GitHub.
+  Se elenca file modificati, l'aggiornamento potrebbe bloccarsi:
+  non forzare, chiedi prima.
+
+Reinstallare/riparare l'avvio automatico (è sicuro ripeterlo):
+  cd ~/Dashboard-RPi && ./scripts/install.sh
+
+Uscire dal kiosk a tutto schermo: ALT+F4 (oppure CTRL+W con tastiera).
+
+Impostare la chiave TomTom per il tempo di percorrenza col traffico:
+  cd ~/Dashboard-RPi && python3 scripts/set-tomtom-key.py
+  La chiave resta solo nel config.json locale, mai su GitHub.
+
+
+11. GIT IN BREVE (PER CAPIRE GLI AGGIORNAMENTI)
+==============================================
+
+git clone https://github.com/nicoz85/Dashboard-RPi.git
+  Scarica il progetto dal repository creando la cartella Dashboard-RPi.
+
+git pull
+  Scarica e applica gli aggiornamenti dal repository.
+  Lo script update.sh usa "git pull --ff-only", più prudente.
+
+git status
+  Stato della copia locale: modifiche, file nuovi, branch corrente.
+
+git log --oneline -5
+  Ultimi 5 commit (le "versioni" pubblicate), uno per riga.
+
+git diff
+  Mostra le modifiche locali non ancora salvate in un commit.
+  Esci con q.
+
+
+12. QUANDO QUALCOSA NON VA: SEQUENZA DI CONTROLLO
+================================================
+
+Schermo nero o desktop invece della dashboard
+  1. systemctl --user status dashboard-rpi   (il servizio gira?)
+  2. curl http://127.0.0.1:8765/api/health   (il backend risponde?)
+  3. journalctl --user -u dashboard-rpi -n 50 (cosa dice il log?)
+  4. ./scripts/install.sh dalla cartella del progetto, poi sudo reboot.
+
+La dashboard è lenta o si blocca
+  1. vcgencmd measure_temp e vcgencmd get_throttled (calore/alimentazione)
+  2. free -h (memoria piena?)
+  3. df -h (scheda SD piena?)
+  4. top (quale processo consuma tutto?)
+
+Niente rete / meteo non aggiornato
+  1. hostname -I (ha un indirizzo IP?)
+  2. ping -c 4 verso il router, poi verso un sito (sezione 6).
+  3. date e timedatectl: se l'ora è molto sbagliata, anche le
+     connessioni sicure possono fallire.
+
+Ora sbagliata
+  sudo raspi-config -> Localisation Options -> Timezone -> Europe/Rome.
+  Con la rete attiva, l'ora si sincronizza da sola (NTP).
+
+Aggiornamento bloccato o errori APT
+  1. Riprova "sudo apt update" e leggi l'errore per intero.
+  2. df -h: una SD piena blocca gli aggiornamenti.
+  3. Non usare opzioni "force" trovate a caso: copia il messaggio
+     d'errore esatto e chiedi.
+
+
+13. MANUTENZIONE CONSIGLIATA
+============================
+
+Ogni tanto (per esempio una volta al mese):
+  sudo apt update && sudo apt full-upgrade
+  sudo apt autoremove
+  df -h
+  vcgencmd get_throttled
+
+Prima di modifiche importanti:
+  cp ~/Dashboard-RPi/config.json ~/Dashboard-RPi/config.json.bak
+  E ricorda che la scheda SD è il punto debole: i file importanti
+  (config.json, data/tasks.json) meritano una copia anche fuori dal Pi.
+  Il codice invece è al sicuro su GitHub: si riscarica con git clone.
+
+
+14. MINI ESERCIZI PER IMPARARE
+==============================
+
+1. Scopri modello, versione del sistema e del kernel (sezione 2)
+   e annotali: sono le prime informazioni da dare quando chiedi aiuto.
+2. Controlla se ci sono aggiornamenti senza installarli:
+   sudo apt update, poi apt list --upgradable.
+3. Guarda temperatura e throttling prima e dopo un aggiornamento.
+4. Trova l'IP del Pi e prova a collegarti in SSH dal PC.
+5. Leggi le ultime 20 righe di log della dashboard e individua
+   l'orario dell'ultimo avvio del servizio.
+6. Fai una copia di config.json, modifica un valore innocuo
+   (per esempio il nome del luogo del meteo), riavvia il servizio
+   e verifica l'effetto; poi ripristina la copia.
+
+Regola d'oro: un comando alla volta, leggi l'output, e se qualcosa
+non torna, fermati prima di forzare. Il terminale premia la calma.
