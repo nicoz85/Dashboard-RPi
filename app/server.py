@@ -25,7 +25,8 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.calendar_data import demo_events, group_events_by_day
-from app.config import PROJECT_ROOT, load_config, public_config
+from app.config import (PROJECT_ROOT, apply_settings, editable_settings,
+                        load_config, public_config, save_local_config)
 from app.display import DisplayControl
 from app.holidays import italian_holidays
 from app.leave import LeaveService, is_leave_day
@@ -149,6 +150,8 @@ def make_handler(dashboard: Dashboard):
             path = urlparse(self.path).path
             if path == "/api/health":
                 return self.send_json({"ok": True})
+            if path == "/api/settings":
+                return self.send_json({"settings": editable_settings(dashboard.config)})
             if path == "/api/state":
                 return self.send_json(dashboard.state())
             if path == "/api/weather":
@@ -182,6 +185,10 @@ def make_handler(dashboard: Dashboard):
         def do_POST(self):
             path = urlparse(self.path).path
             try:
+                if path == "/api/settings":
+                    settings = apply_settings(dashboard.config, self.read_json())
+                    save_local_config(dashboard.config)
+                    return self.send_json({"settings": settings})
                 if path == "/api/kiosk/exit":
                     # Solo locale (backend su 127.0.0.1): chiude Chromium kiosk
                     # per tornare al desktop senza tastiera, dal touch.

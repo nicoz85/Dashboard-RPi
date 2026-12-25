@@ -43,7 +43,7 @@ body.night #dimmer { opacity: var(--dim, .28); }
 
 #viewport { height: 100dvh; overflow: hidden; touch-action: pan-y; }
 #track {
-  display: flex; width: 300vw; height: 100%;
+  display: flex; width: 400vw; height: 100%;
   transition: transform .38s cubic-bezier(.32,.72,.24,1);
 }
 .page {
@@ -243,3 +243,23 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
   font-size: 12px; letter-spacing: .24em; text-transform: uppercase;
   color: #2c2a24;
 }
+
+/* ---------- Config ---------- */
+.config-list { flex: 1; min-height: 0; }
+.config-group { padding: 14px 0 4px; }
+.config-row {
+  display: flex; align-items: center; gap: 14px;
+  padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 17px;
+}
+.config-row .config-label { flex: 1; }
+.config-row .config-value {
+  min-width: 92px; text-align: center; font-variant-numeric: tabular-nums;
+  color: var(--accent); font-size: 18px;
+}
+.config-row button {
+  width: 44px; height: 44px; flex: none; border-radius: 50%;
+  border: 1.5px solid var(--muted); background: transparent; color: var(--ink);
+  font: inherit; font-size: 22px; cursor: pointer; line-height: 1;
+}
+.config-row button.toggle { width: auto; border-radius: 999px; padding: 0 18px; font-size: 15px; }
+.config-row button.toggle.on { background: var(--accent); border-color: var(--accent); color: var(--paper); }

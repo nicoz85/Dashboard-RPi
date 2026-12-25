@@ -4,7 +4,7 @@
 const $ = (sel) => document.querySelector(sel);
 const track = $("#track");
 const navButtons = [...document.querySelectorAll("#nav button[data-page]")];
-const HASHES = ["#home", "#calendario", "#attivita"];
+const HASHES = ["#home", "#calendario", "#attivita", "#config"];
 let page = Math.max(0, HASHES.indexOf(location.hash));
 if (location.hash === "#calendar") page = 1;
 if (location.hash === "#tasks") page = 2;
@@ -19,7 +19,7 @@ try { calendarFilter = localStorage.getItem("dashboard-calendar-filter") || "all
 
 /* ---------------- Navigazione ---------------- */
 function goTo(next, { fromUser = true } = {}) {
-  page = Math.min(2, Math.max(0, next));
+  page = Math.min(3, Math.max(0, next));
   track.style.transform = `translateX(${-page * 100}vw)`;
   navButtons.forEach((btn, i) => btn.classList.toggle("active", i === page));
   history.replaceState(null, "", HASHES[page]);
@@ -452,3 +452,102 @@ function checkSleep(now = new Date()) {
 }
 
 setInterval(() => { checkLeave(); checkSleep(); }, 20 * 1000);
+
+/* ---------------- Config (impostazioni dal touch) ---------------- */
+const CONFIG_DEFS = [
+  { group: "Ora di uscire" },
+  { key: "leave_reminder.enabled", label: "Avviso di uscita", type: "bool" },
+  { key: "leave_reminder.time", label: "Ora di uscita", type: "time", step: 15 },
+  { key: "leave_reminder.prewarn_minutes", label: "Preavviso (minuti prima)", type: "int", step: 5, min: 0, max: 60 },
+  { key: "leave_reminder.snooze_minutes", label: "Rinvio (minuti)", type: "int", step: 5, min: 5, max: 60 },
+  { key: "leave_reminder.max_snoozes", label: "Rinvii massimi", type: "int", step: 1, min: 0, max: 5 },
+  { group: "Standby serale" },
+  { key: "display_sleep.enabled", label: "Standby serale", type: "bool" },
+  { key: "display_sleep.start", label: "Inizio standby", type: "time", step: 15 },
+  { key: "display_sleep.end", label: "Fine standby", type: "time", step: 15 },
+  { key: "display_sleep.brightness_percent", label: "Luminosità in standby (%)", type: "int", step: 5, min: 0, max: 50 },
+  { key: "display_sleep.resleep_minutes", label: "Torna in standby dopo (minuti)", type: "int", step: 1, min: 1, max: 30 },
+  { group: "Attenuazione notturna" },
+  { key: "display.night_mode.enabled", label: "Attenuazione notturna", type: "bool" },
+  { key: "display.night_mode.start", label: "Inizio attenuazione", type: "time", step: 15 },
+  { key: "display.night_mode.end", label: "Fine attenuazione", type: "time", step: 15 },
+  { key: "display.night_mode.dim_percent", label: "Intensità attenuazione (%)", type: "int", step: 4, min: 0, max: 60 },
+  { group: "Generale" },
+  { key: "display.auto_home_seconds", label: "Ritorno alla home (secondi, 0 = mai)", type: "int", step: 30, min: 0, max: 600 },
+  { key: "display.show_italian_holidays", label: "Festività italiane in calendario", type: "bool" },
+];
+let settings = null;
+
+function shiftTime(value, deltaMinutes) {
+  const [h, m] = String(value || "00:00").split(":").map(Number);
+  const total = ((h * 60 + m + deltaMinutes) % 1440 + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
+async function saveSetting(key, value) {
+  $("#config-status").textContent = "Salvo…";
+  try {
+    const res = await fetch("/api/settings", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ [key]: value }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Salvataggio non riuscito");
+    settings = data.settings;
+    $("#config-status").textContent = "Salvato ✓";
+    renderConfig();
+    loadState();
+  } catch (err) {
+    $("#config-status").textContent = `Errore: ${err.message}`;
+  }
+}
+
+function renderConfig() {
+  const list = $("#config-list");
+  if (!settings) { list.innerHTML = '<p class="empty">Caricamento…</p>'; return; }
+  list.innerHTML = "";
+  for (const def of CONFIG_DEFS) {
+    if (def.group) {
+      const h = document.createElement("h2");
+      h.className = "config-group"; h.textContent = def.group;
+      list.appendChild(h); continue;
+    }
+    const row = document.createElement("div"); row.className = "config-row";
+    const label = document.createElement("span"); label.className = "config-label";
+    label.textContent = def.label; row.appendChild(label);
+    const value = settings[def.key];
+    if (def.type === "bool") {
+      const btn = document.createElement("button"); btn.type = "button";
+      btn.className = "toggle" + (value ? " on" : "");
+      btn.textContent = value ? "Attivo" : "Spento";
+      btn.addEventListener("click", () => saveSetting(def.key, !value));
+      row.appendChild(btn);
+    } else {
+      const minus = document.createElement("button"); minus.type = "button";
+      minus.textContent = "−"; minus.setAttribute("aria-label", `Diminuisci ${def.label}`);
+      const val = document.createElement("span"); val.className = "config-value";
+      val.textContent = value;
+      const plus = document.createElement("button"); plus.type = "button";
+      plus.textContent = "+"; plus.setAttribute("aria-label", `Aumenta ${def.label}`);
+      const change = (dir) => {
+        const next = def.type === "time"
+          ? shiftTime(value, dir * def.step)
+          : Math.min(def.max, Math.max(def.min, value + dir * def.step));
+        if (next !== value) saveSetting(def.key, next);
+      };
+      minus.addEventListener("click", () => change(-1));
+      plus.addEventListener("click", () => change(1));
+      row.append(minus, val, plus);
+    }
+    list.appendChild(row);
+  }
+}
+
+async function loadSettings() {
+  try {
+    const res = await fetch("/api/settings");
+    settings = (await res.json()).settings;
+  } catch { settings = null; }
+  renderConfig();
+}
+loadSettings();

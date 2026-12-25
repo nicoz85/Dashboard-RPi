@@ -108,3 +108,116 @@ def public_config(config: dict) -> dict:
         "display_sleep": config.get("display_sleep", {}),
         "google_enabled": bool(config.get("google", {}).get("enabled")),
     }
+
+
+# --- Impostazioni modificabili dal pannello (pagina Config) ---------------
+# Lista chiusa: dal touch si toccano solo questi valori. Chiavi TomTom,
+# credenziali Google e coordinate non sono mai esposte né modificabili qui.
+EDITABLE_SETTINGS = {
+    # percorso nel config: (tipo, minimo, massimo)
+    "leave_reminder.enabled": ("bool", None, None),
+    "leave_reminder.time": ("time", None, None),
+    "leave_reminder.prewarn_minutes": ("int", 0, 60),
+    "leave_reminder.snooze_minutes": ("int", 5, 60),
+    "leave_reminder.max_snoozes": ("int", 0, 5),
+    "display_sleep.enabled": ("bool", None, None),
+    "display_sleep.start": ("time", None, None),
+    "display_sleep.end": ("time", None, None),
+    "display_sleep.brightness_percent": ("int", 0, 50),
+    "display_sleep.resleep_minutes": ("int", 1, 30),
+    "display.night_mode.enabled": ("bool", None, None),
+    "display.night_mode.start": ("time", None, None),
+    "display.night_mode.end": ("time", None, None),
+    "display.night_mode.dim_percent": ("int", 0, 60),
+    "display.auto_home_seconds": ("int", 0, 600),
+    "display.show_italian_holidays": ("bool", None, None),
+}
+
+
+def _get_path(config: dict, dotted: str):
+    node = config
+    for part in dotted.split("."):
+        if not isinstance(node, dict) or part not in node:
+            return None
+        node = node[part]
+    return node
+
+
+def _set_path(config: dict, dotted: str, value) -> None:
+    parts = dotted.split(".")
+    node = config
+    for part in parts[:-1]:
+        node = node.setdefault(part, {})
+    node[parts[-1]] = value
+
+
+def editable_settings(config: dict) -> dict:
+    """Valori correnti delle impostazioni da pannello, in forma piatta."""
+    values = {}
+    for dotted in EDITABLE_SETTINGS:
+        if dotted == "display.night_mode.dim_percent":
+            opacity = _get_path(config, "display.night_mode.dim_opacity")
+            values[dotted] = round((opacity or 0) * 100)
+        else:
+            values[dotted] = _get_path(config, dotted)
+    return values
+
+
+def apply_settings(config: dict, updates: dict) -> dict:
+    """Valida e applica le modifiche dal pannello; solleva ValueError."""
+    if not isinstance(updates, dict) or not updates:
+        raise ValueError("Nessuna impostazione da salvare.")
+    for dotted, value in updates.items():
+        if dotted not in EDITABLE_SETTINGS:
+            raise ValueError(f"Impostazione non modificabile: {dotted}")
+        kind, low, high = EDITABLE_SETTINGS[dotted]
+        if kind == "bool":
+            if not isinstance(value, bool):
+                raise ValueError(f"{dotted}: serve vero/falso.")
+        elif kind == "time":
+            parts = str(value).split(":")
+            if len(parts) != 2 or not all(p.isdigit() for p in parts):
+                raise ValueError(f"{dotted}: ora non valida.")
+            hour, minute = int(parts[0]), int(parts[1])
+            if not (0 <= hour <= 23 and 0 <= minute <= 59):
+                raise ValueError(f"{dotted}: ora non valida.")
+            value = f"{hour:02d}:{minute:02d}"
+        elif kind == "int":
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(f"{dotted}: serve un numero intero.")
+            if not (low <= value <= high):
+                raise ValueError(f"{dotted}: fuori intervallo ({low}–{high}).")
+        if dotted == "display.night_mode.dim_percent":
+            _set_path(config, "display.night_mode.dim_opacity", value / 100)
+        else:
+            _set_path(config, dotted, value)
+    return editable_settings(config)
+
+
+def save_local_config(config: dict, path: str | Path | None = None) -> Path:
+    """Salva nel config.json locale preservando tutto il resto (chiavi incluse)."""
+    import os
+    import tempfile
+
+    config_path = Path(path).expanduser() if path else PROJECT_ROOT / "config.json"
+    existing = {}
+    if config_path.exists():
+        try:
+            existing = json.loads(config_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            existing = {}
+    merged = deep_merge(existing if isinstance(existing, dict) else {}, config)
+    fd, tmp = tempfile.mkstemp(dir=str(config_path.parent), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(merged, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, config_path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    return config_path
