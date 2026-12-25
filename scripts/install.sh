@@ -73,6 +73,23 @@ if [ -d "$HOME/.config/labwc" ]; then
   fi
 fi
 
+# 3b) Collegamento sul desktop per lanciare la dashboard dal touch,
+# senza terminale (utile dopo essere usciti dal kiosk con i tre puntini).
+DESKTOP_DIR="$HOME/Desktop"
+mkdir -p "$DESKTOP_DIR"
+cat > "$DESKTOP_DIR/Dashboard.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Dashboard
+Comment=Apri la dashboard a tutto schermo
+Exec=$PROJECT_DIR/scripts/kiosk.sh
+Icon=chromium-browser
+Terminal=false
+Categories=Utility;
+EOF
+chmod +x "$DESKTOP_DIR/Dashboard.desktop"
+echo "Collegamento 'Dashboard' creato sul desktop."
+
 # 4) Permessi retroilluminazione per lo standby serale (20:00 -> tocco).
 # Senza questa regola la dashboard usa solo la schermata nera software.
 if [ -d /sys/class/backlight ] && [ -n "$(ls /sys/class/backlight 2>/dev/null)" ]; then
