@@ -25,8 +25,15 @@ if [ -n "${DISPLAY:-}" ] && command -v xset >/dev/null 2>&1; then
   xset s noblank || true
 fi
 
+# Profilo dedicato: se Chromium e' gia' aperto (per esempio dal desktop),
+# senza un profilo separato la nuova finestra eredita quella esistente e
+# --kiosk viene ignorato, con la dashboard non a tutto schermo.
+PROFILE_DIR="$HOME/.config/dashboard-rpi/chromium"
+mkdir -p "$PROFILE_DIR"
+
 exec "$BROWSER" \
   --kiosk \
+  --user-data-dir="$PROFILE_DIR" \
   --password-store=basic \
   --noerrdialogs \
   --disable-infobars \
