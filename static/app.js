@@ -431,7 +431,7 @@ function exitSleep() {
   $("#sleep-overlay").hidden = true;
   displayAction("wake");
 }
-$("#sleep-overlay").addEventListener("click", () => {
+$("#sleep-overlay").addEventListener("pointerdown", () => {
   const cfg = config?.display_sleep ?? {};
   wakeUntil = Date.now() + (cfg.resleep_minutes ?? 5) * 60 * 1000;
   exitSleep();

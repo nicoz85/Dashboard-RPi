@@ -49,7 +49,10 @@ class DisplayControl:
             return {"hardware": False, "reason": "nessun controllo retroilluminazione"}
         current = self._read_int(device / "brightness")
         maximum = self._read_int(device / "max_brightness") or 255
-        if current is not None and current > 0:
+        # Salva solo una luminosita' "da sveglio": se lo standby rientra
+        # quando il pannello e' gia' attenuato, salvare quel valore basso
+        # farebbe risvegliare lo schermo ancora buio.
+        if current is not None and current > maximum * 0.2:
             self._saved_brightness = current
             try:
                 self.data_dir.mkdir(parents=True, exist_ok=True)
@@ -79,9 +82,10 @@ class DisplayControl:
                     self._state_path().read_text(encoding="utf-8"))["brightness"])
             except (OSError, ValueError, KeyError, TypeError):
                 restore = maximum
+        # Mai risvegliare a un livello da standby: minimo 70% del massimo.
+        restore = max(round(maximum * 0.7), min(maximum, restore))
         wrote_power = self._write(device / "bl_power", 0)
-        wrote_brightness = self._write(
-            device / "brightness", max(1, min(maximum, restore)))
+        wrote_brightness = self._write(device / "brightness", restore)
         if wrote_power or wrote_brightness:
             return {"hardware": True, "brightness": restore}
         return {"hardware": False,
