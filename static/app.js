@@ -602,3 +602,26 @@ function bindScrollButton(id, delta) {
 }
 bindScrollButton("#scroll-up", -260);
 bindScrollButton("#scroll-down", 260);
+
+/* Scorrimento trascinando il dito, implementato a mano: sul pannello
+   touch Chromium puo' ricevere eventi "mouse" invece che touch, e in
+   quel caso lo scorrimento nativo trascinando non parte. Qui il
+   trascinamento verticale muove direttamente la lista. */
+for (const selector of ["#next-days", "#today-events", "#task-list", "#config-list"]) {
+  const el = $(selector);
+  if (!el) continue;
+  let drag = null;
+  el.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button, input, a")) return;
+    drag = { y: e.clientY, top: el.scrollTop, moved: false };
+  });
+  el.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dy = e.clientY - drag.y;
+    if (Math.abs(dy) > 6) drag.moved = true;
+    if (drag.moved) el.scrollTop = drag.top - dy;
+  });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) {
+    el.addEventListener(ev, () => { drag = null; });
+  }
+}
