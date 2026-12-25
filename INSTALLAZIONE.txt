@@ -274,11 +274,26 @@ lavorativi (lunedi-venerdi, festivita' escluse, patroni inclusi):
   prevista nelle due ore successive e vento/nebbia/brina se
   presenti. Nessuna frase motivazionale: solo fatti;
 - il tempo di percorrenza verso Como compare solo se e' quello
-  effettivo col traffico in tempo reale: serve una chiave gratuita
-  TomTom (account su developer.tomtom.com) da mettere nel
-  config.json locale, campo leave_reminder.tomtom_api_key. Senza
-  chiave non viene mostrato nessun tempo: un valore teorico senza
-  traffico o fisso non aiuta a decidere;
+  effettivo col traffico in tempo reale. Per averlo serve una
+  chiave TomTom gratuita: e' come una password che identifica il
+  tuo account gratuito e permette alla dashboard di chiedere a
+  TomTom "quanto ci vuole ora, col traffico?". Si crea cosi':
+  1. vai su my.tomtom.com e registrati gratis (niente carta);
+  2. entra nella sezione "API & SDK Keys": c'e' gia' una chiave
+     pronta, "My first API key"; copiala;
+  3. sul Raspberry Pi, dalla cartella Dashboard-RPi, esegui:
+         python3 scripts/set-tomtom-key.py
+     incolla la chiave quando la chiede (non si vede mentre la
+     incolli): lo script la prova subito con una richiesta vera e
+     la salva nel config.json locale solo se funziona. La chiave
+     resta sul Raspberry Pi: mai su GitHub, mai in chat;
+  4. riavvia la dashboard (sudo reboot).
+  Senza chiave non viene mostrato nessun tempo: un valore teorico
+  senza traffico o fisso non aiuta a decidere. Se la chiave c'e' ma
+  la comunicazione con TomTom fallisce, il popup lo dice in chiaro,
+  per esempio "Tempo di percorrenza non disponibile: connessione a
+  TomTom non riuscita" oppure "la chiave TomTom non e' valida":
+  niente codici strani, niente tempi inventati;
 - i pulsanti sono solo "Esco" e "Ancora 15 minuti" (massimo due
   rinvii): niente campi da scrivere, sul pannello non c'e' tastiera;
 - dalle 20:00 lo schermo va in standby: schermata nera con orologio

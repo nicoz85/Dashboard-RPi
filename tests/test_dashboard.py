@@ -16,7 +16,7 @@ from app.config import DEFAULT_CONFIG, deep_merge, load_config, public_config
 from app.google_integration import google_status, normalize_google_event, normalize_google_task
 from app.display import DisplayControl
 from app.holidays import easter_sunday, italian_holidays
-from app.leave import is_leave_day, route_message, summarize_point
+from app.leave import LeaveService, is_leave_day, route_message, summarize_point
 from app.server import Dashboard, make_handler
 from app.tasks import TaskStore
 from app.weather import parse_open_meteo, weather_label
@@ -190,11 +190,41 @@ class LeaveReminderTests(unittest.TestCase):
         self.assertIn("Raffiche di vento fino a 45 km/h", text)
         self.assertIn("Strada ora: 43 min col traffico", text)
         self.assertIn("arrivo verso le 19:43", text)
-        # Senza tempo effettivo col traffico, nessun tempo mostrato.
+        # Senza chiave, nessun tempo e nessun messaggio.
         lines = route_message(departure, arrival,
-                              {"available": False}, now=now)
+                              {"available": False, "configured": False}, now=now)
         self.assertNotIn("Strada", " ".join(lines))
         self.assertNotIn("min", " ".join(lines))
+        # Con chiave ma errore TomTom, messaggio chiaro dichiarato.
+        lines = route_message(departure, arrival, {
+            "available": False, "configured": True,
+            "error_message": "connessione a TomTom non riuscita "
+                             "(rete assente o servizio irraggiungibile)"}, now=now)
+        self.assertIn("Tempo di percorrenza non disponibile: "
+                      "connessione a TomTom non riuscita", " ".join(lines))
+
+    def test_tomtom_errors_are_plain_language(self):
+        import urllib.error
+        config = json.loads(json.dumps(DEFAULT_CONFIG))
+        config["leave_reminder"]["tomtom_api_key"] = "chiave-di-prova"
+
+        def forbidden(request, timeout=None):
+            raise urllib.error.HTTPError(request.full_url, 403, "Forbidden",
+                                         None, None)
+        result = LeaveService(config, opener=forbidden).travel()
+        self.assertFalse(result["available"])
+        self.assertIn("chiave TomTom non e' valida", result["error_message"])
+
+        def offline(request, timeout=None):
+            raise urllib.error.URLError("rete assente")
+        result = LeaveService(config, opener=offline).travel()
+        self.assertIn("connessione a TomTom non riuscita",
+                      result["error_message"])
+
+        config["leave_reminder"]["tomtom_api_key"] = ""
+        result = LeaveService(config, opener=offline).travel()
+        self.assertFalse(result["configured"])
+        self.assertNotIn("error_message", result)
 
     def test_display_sleep_and_wake_with_fake_backlight(self):
         with tempfile.TemporaryDirectory() as tmp:

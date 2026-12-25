@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
@@ -121,6 +122,10 @@ def route_message(departure: dict, arrival: dict, travel: dict,
             f"Strada ora: {travel['minutes']} min col traffico "
             f"({travel['distance_km']} km). "
             f"Partendo ora, arrivo verso le {eta.strftime('%H:%M')}")
+    elif travel.get("configured") and travel.get("error_message"):
+        # Errore dichiarato in chiaro, mai codici o messaggi strani.
+        lines.append("Tempo di percorrenza non disponibile: "
+                     + travel["error_message"] + ".")
     return lines
 
 
@@ -156,14 +161,20 @@ class LeaveService:
             + urllib.parse.urlencode(params))
 
     def travel(self) -> dict:
-        """Tempo effettivo col traffico (TomTom). Senza chiave o in
-        caso di errore: non disponibile, e il popup non mostra tempi."""
-        if self._travel_cache and time.monotonic() - self._travel_at < 10 * 60:
-            return self._travel_cache
+        """Tempo effettivo col traffico (TomTom).
+
+        Senza chiave: non configurato, il popup non mostra tempi.
+        Con chiave ma errore di comunicazione: il popup dichiara in
+        chiaro perche' il tempo non e' disponibile.
+        """
+        if self._travel_cache:
+            ttl = 10 * 60 if self._travel_cache.get("available") else 2 * 60
+            if time.monotonic() - self._travel_at < ttl:
+                return self._travel_cache
         leave = self.config["leave_reminder"]
         api_key = (leave.get("tomtom_api_key") or "").strip()
         if not api_key:
-            result = {"available": False,
+            result = {"available": False, "configured": False,
                       "source": "nessuna chiave per il traffico in tempo reale"}
             self._travel_cache = result
             self._travel_at = time.monotonic()
@@ -179,13 +190,30 @@ class LeaveService:
             summary = payload["routes"][0]["summary"]
             result = {
                 "available": True,
+                "configured": True,
                 "minutes": round(summary["travelTimeInSeconds"] / 60),
                 "distance_km": round(summary["lengthInMeters"] / 1000, 1),
                 "source": "TomTom, traffico in tempo reale",
             }
-        except Exception:
-            result = {"available": False,
-                      "source": "traffico in tempo reale non disponibile"}
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 403):
+                message = ("la chiave TomTom non e' valida o non ha il "
+                           "permesso per il traffico")
+            elif exc.code == 429:
+                message = "limite giornaliero gratuito TomTom raggiunto"
+            elif exc.code >= 500:
+                message = "il servizio TomTom e' momentaneamente non disponibile"
+            else:
+                message = f"TomTom ha risposto con un errore (codice {exc.code})"
+            result = {"available": False, "configured": True,
+                      "error_message": message}
+        except (urllib.error.URLError, TimeoutError, OSError):
+            result = {"available": False, "configured": True,
+                      "error_message": "connessione a TomTom non riuscita "
+                                       "(rete assente o servizio irraggiungibile)"}
+        except (ValueError, KeyError, IndexError, TypeError):
+            result = {"available": False, "configured": True,
+                      "error_message": "risposta di TomTom non valida"}
         self._travel_cache = result
         self._travel_at = time.monotonic()
         return result
