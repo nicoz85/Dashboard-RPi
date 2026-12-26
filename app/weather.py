@@ -130,10 +130,10 @@ class WeatherService:
         }
         return "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(params)
 
-    def get(self) -> dict:
+    def get(self, force: bool = False) -> dict:
         ttl = max(5, int(self.config["refresh"]["weather_minutes"])) * 60
         now = time.monotonic()
-        if self._cache and now - self._cached_at < ttl:
+        if not force and self._cache and now - self._cached_at < ttl:
             return self._cache
         try:
             request = urllib.request.Request(

@@ -574,6 +574,7 @@ function renderConfig() {
   list.appendChild(checksTitle);
   for (const check of [
     { path: "/api/check/tomtom", label: "Chiave TomTom (traffico)" },
+    { path: "/api/check/weather", label: "Meteo (Open-Meteo)" },
     { path: "/api/check/google", label: "Collegamento Google" },
     { path: "/api/check/update", label: "Aggiornamenti dashboard" },
   ]) {
@@ -583,19 +584,60 @@ function renderConfig() {
     const btn = document.createElement("button"); btn.type = "button";
     btn.className = "toggle"; btn.textContent = "Verifica";
     const result = document.createElement("div"); result.className = "config-check-result";
+    const actionBtn = document.createElement("button");
+    actionBtn.type = "button";
+    actionBtn.className = "toggle on";
+    actionBtn.textContent = "Aggiorna ora";
+    actionBtn.hidden = true;
+    actionBtn.addEventListener("click", async () => {
+      actionBtn.disabled = true;
+      result.textContent = "Avvio aggiornamento…";
+      const oldVersion = $("#config-status").textContent;
+      try {
+        const res = await fetch("/api/update/run", { method: "POST" });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.message || "Non avviato");
+        result.textContent = "✓ " + data.message;
+        // Il servizio si riavvia: aspetto che torni con versione nuova
+        // e ricarico la pagina, senza chiudere la dashboard.
+        const deadline = Date.now() + 90000;
+        const poll = async () => {
+          try {
+            const r = await fetch("/api/settings", { cache: "no-store" });
+            const d = await r.json();
+            if (d.version && !oldVersion.includes(d.version.split(" · ")[0])) {
+              location.reload();
+              return;
+            }
+          } catch { /* servizio in riavvio */ }
+          if (Date.now() < deadline) setTimeout(poll, 2000);
+          else result.textContent =
+            "Aggiornamento in corso da un po': se la dashboard non si " +
+            "ricarica, esci con ••• e riaprila dal desktop.";
+        };
+        setTimeout(poll, 3000);
+      } catch (err) {
+        result.textContent = `✗ ${err.message}`;
+        actionBtn.disabled = false;
+      }
+    });
     btn.addEventListener("click", async () => {
       btn.textContent = "Verifico…"; result.textContent = "";
+      actionBtn.hidden = true;
       try {
         const res = await fetch(check.path, { method: "POST" });
         const data = await res.json();
         result.textContent = (data.ok ? "✓ " : "✗ ") + data.message;
+        if (check.path === "/api/check/update" && data.available) {
+          actionBtn.hidden = false;
+        }
       } catch {
         result.textContent = "✗ Verifica non riuscita: dashboard non raggiungibile.";
       }
       btn.textContent = "Verifica";
     });
     row.appendChild(btn);
-    list.append(row, result);
+    list.append(row, result, actionBtn);
   }
   const placesTitle = document.createElement("h2");
   placesTitle.className = "config-group"; placesTitle.textContent = "Luoghi";

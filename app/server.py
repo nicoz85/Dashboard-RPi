@@ -390,6 +390,41 @@ def make_handler(dashboard: Dashboard):
                         "TomTom non risponde: " + travel.get("error_message", "errore sconosciuto") + "."})
                 if path == "/api/check/update":
                     return self.send_json(dashboard.update_status(force=True))
+                if path == "/api/check/weather":
+                    weather = dashboard.weather.get(force=True)
+                    place = dashboard.config.get("location_name", "")
+                    if weather.get("available") and not weather.get("stale"):
+                        temp = weather.get("temperature")
+                        temp_text = f"{round(temp)}°" if temp is not None else "—°"
+                        return self.send_json({"ok": True, "message":
+                            f"Meteo funziona: {place} {temp_text}, "
+                            f"{str(weather.get('label', '')).lower()} "
+                            f"(dati Open-Meteo appena scaricati)."})
+                    if weather.get("available"):
+                        return self.send_json({"ok": False, "message":
+                            "Meteo non aggiornato: Open-Meteo non "
+                            "raggiungibile, mostro l'ultimo dato salvato."})
+                    return self.send_json({"ok": False, "message":
+                        "Meteo non disponibile: Open-Meteo non "
+                        "raggiungibile (rete assente o servizio giù)."})
+                if path == "/api/update/run":
+                    status = dashboard.update_status(force=True)
+                    if not status.get("available"):
+                        return self.send_json({"ok": False, "message":
+                            status.get("message", "Nessun aggiornamento.")})
+                    # Processo distaccato: lo script riavvia il servizio
+                    # (cioe' anche questo backend), quindi deve sopravvivere
+                    # alla nostra chiusura. La pagina resta aperta e si
+                    # ricarica da sola quando il servizio torna.
+                    dashboard.data_dir.mkdir(parents=True, exist_ok=True)
+                    log = open(dashboard.data_dir / "update.log", "ab")
+                    subprocess.Popen(
+                        ["bash", str(PROJECT_ROOT / "scripts" / "update.sh")],
+                        stdout=log, stderr=subprocess.STDOUT,
+                        start_new_session=True, close_fds=True)
+                    return self.send_json({"ok": True, "message":
+                        "Aggiornamento avviato: la dashboard si riavvia "
+                        "da sola tra pochi secondi, non chiuderla."})
                 if path == "/api/check/google":
                     status = google_status(dashboard.config)
                     if status["connected"]:
