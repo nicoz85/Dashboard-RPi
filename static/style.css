@@ -304,3 +304,27 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
   border: 0; border-bottom: 2px solid var(--accent); outline: 0;
   font: inherit; font-size: 24px; padding: 10px 2px; user-select: text;
 }
+
+/* Editor luogo con tastiera propria: tutto deve stare in 800x480. */
+#place-editor { padding: 14px 30px calc(var(--nav-h) + 10px); }
+#place-editor .leave-card { width: min(720px, 100%); padding-top: 10px; }
+#place-editor h1 { font-size: 30px; margin: 2px 0 6px; }
+#place-editor .leave-lines { font-size: 14px; line-height: 1.35; }
+#place-input { margin-top: 8px; font-size: 21px; padding: 6px 2px; }
+#place-keyboard { margin-top: 10px; display: flex; flex-direction: column; gap: 5px; }
+.place-key-row { display: flex; gap: 5px; justify-content: center; }
+.place-key {
+  flex: 1; max-width: 64px; height: 38px;
+  background: var(--paper-soft); border: 1px solid var(--line);
+  border-radius: 8px; color: var(--ink); font: inherit; font-size: 16px;
+  cursor: pointer; touch-action: manipulation;
+}
+.place-key:active { background: var(--accent); color: var(--paper); }
+.place-key.wide { max-width: none; font-size: 14px; }
+#place-editor .leave-actions { margin-top: 12px; }
+#place-editor .leave-actions button { min-height: 42px; padding: 8px 20px; }
+#place-editor { padding-top: 8px; }
+#place-editor .leave-card { padding-top: 6px; }
+#place-editor h1 { font-size: 26px; }
+#place-keyboard { gap: 4px; margin-top: 8px; }
+.place-key { height: 34px; }

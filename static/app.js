@@ -656,7 +656,8 @@ function openPlaceEditor(place) {
   $("#place-input").value = places[place.which] || "";
   $("#place-result").textContent = "";
   $("#place-editor").hidden = false;
-  $("#place-input").focus();
+  // Niente focus automatico: in kiosk la tastiera di sistema non
+  // compare per un focus da codice. Sotto c'e' la tastiera propria.
 }
 $("#place-cancel").addEventListener("click", () => { $("#place-editor").hidden = true; });
 $("#place-form").addEventListener("submit", async (e) => {
@@ -679,3 +680,65 @@ $("#place-form").addEventListener("submit", async (e) => {
     $("#place-result").textContent = `✗ ${err.message}`;
   }
 });
+
+
+/* Tastiera a schermo per il cambio luogo: sul pannello touch la
+   tastiera di sistema in modalita' kiosk non compare in modo
+   affidabile, quindi la dashboard porta la sua. */
+(function buildPlaceKeyboard() {
+  const rows = [
+    "1234567890",
+    "QWERTYUIOP",
+    "ASDFGHJKL",
+    "ZXCVBNM",
+    "ÀÈÉÌÒÙ'-",
+  ];
+  const keyboard = $("#place-keyboard");
+  const input = $("#place-input");
+  const insert = (text) => {
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? input.value.length;
+    input.value = (input.value.slice(0, start) + text +
+                   input.value.slice(end)).slice(0, 80);
+    const pos = Math.min(start + text.length, input.value.length);
+    input.focus();
+    input.setSelectionRange(pos, pos);
+  };
+  const makeKey = (label, action, className = "") => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "place-key " + className;
+    btn.textContent = label;
+    btn.setAttribute("aria-label", label === "⌫" ? "Cancella" : label);
+    btn.addEventListener("pointerdown", (e) => e.preventDefault());
+    btn.addEventListener("click", action);
+    return btn;
+  };
+  for (const row of rows) {
+    const div = document.createElement("div");
+    div.className = "place-key-row";
+    for (const ch of row) div.appendChild(makeKey(ch, () => insert(ch)));
+    keyboard.appendChild(div);
+  }
+  const bottom = document.createElement("div");
+  bottom.className = "place-key-row";
+  bottom.append(
+    makeKey("Spazio", () => insert(" "), "wide"),
+    makeKey("⌫", () => {
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? input.value.length;
+      if (start !== end) {
+        input.value = input.value.slice(0, start) + input.value.slice(end);
+        input.focus(); input.setSelectionRange(start, start);
+      } else if (start > 0) {
+        input.value = input.value.slice(0, start - 1) + input.value.slice(start);
+        input.focus(); input.setSelectionRange(start - 1, start - 1);
+      }
+    }, "wide"),
+    makeKey("Cancella tutto", () => { input.value = ""; input.focus(); }, "wide"),
+  );
+  keyboard.appendChild(bottom);
+  if (testMode === "luogo") {
+    openPlaceEditor({ which: "from", label: "Partenza (lavoro)" });
+  }
+})();
