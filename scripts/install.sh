@@ -43,34 +43,18 @@ WantedBy=default.target
 EOF
 
 systemctl --user daemon-reload
-systemctl --user enable --now dashboard-rpi.service
-echo "Servizio dashboard-rpi attivo su http://127.0.0.1:8765"
+systemctl --user disable dashboard-rpi.service >/dev/null 2>&1 || true
+systemctl --user start dashboard-rpi.service
+echo "Servizio dashboard-rpi avviato ora, senza avvio automatico, su http://127.0.0.1:8765"
 
-# Il servizio utente parte al login grafico; con linger parte anche senza login.
-if command -v loginctl >/dev/null 2>&1; then
-  loginctl enable-linger "$USER" 2>/dev/null || \
-    echo "Nota: per avviare senza login esegui: sudo loginctl enable-linger $USER"
-fi
 
-# 3) Avvio automatico del kiosk al login grafico
+# 3) Niente avvio automatico: si lancia dal collegamento sul desktop,
+# cosi' sullo stesso Raspberry si puo' scegliere quale dashboard aprire.
 chmod +x scripts/*.sh
-AUTOSTART_DIR="$HOME/.config/autostart"
-mkdir -p "$AUTOSTART_DIR"
-cat > "$AUTOSTART_DIR/dashboard-rpi-kiosk.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=Dashboard RPI Kiosk
-Exec=$PROJECT_DIR/scripts/kiosk.sh
-X-GNOME-Autostart-enabled=true
-EOF
-
-# Raspberry Pi OS recente usa labwc (Wayland): registra anche lì, una sola volta.
-LABWC_AUTOSTART="$HOME/.config/labwc/autostart"
-if [ -d "$HOME/.config/labwc" ]; then
-  touch "$LABWC_AUTOSTART"
-  if ! grep -q "dashboard_RPI/scripts/kiosk.sh\|dashboard-rpi.*kiosk" "$LABWC_AUTOSTART"; then
-    echo "$PROJECT_DIR/scripts/kiosk.sh &" >> "$LABWC_AUTOSTART"
-  fi
+rm -f "$HOME/.config/autostart/dashboard-rpi-kiosk.desktop"
+if [ -f "$HOME/.config/labwc/autostart" ]; then
+  grep -v "Dashboard-RPi/scripts/kiosk.sh" "$HOME/.config/labwc/autostart" > "$HOME/.config/labwc/autostart.tmp" || true
+  mv "$HOME/.config/labwc/autostart.tmp" "$HOME/.config/labwc/autostart"
 fi
 
 # 3b) Collegamento sul desktop per lanciare la dashboard dal touch,

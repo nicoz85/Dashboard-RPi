@@ -3,6 +3,9 @@
 set -euo pipefail
 URL="${DASHBOARD_URL:-http://127.0.0.1:8765}"
 
+# Avvia il backend solo ora, su richiesta: niente avvio automatico.
+systemctl --user start dashboard-rpi.service >/dev/null 2>&1 || true
+
 # Aspetta che il backend risponda (massimo ~30 secondi).
 for _ in $(seq 1 30); do
   if curl -fs "$URL/api/health" >/dev/null 2>&1; then break; fi

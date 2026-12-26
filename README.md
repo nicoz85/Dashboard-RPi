@@ -127,3 +127,6 @@ Per provare popup e standby nell'anteprima PC senza aspettare le 19:00 o le 20:0
 Struttura: `app/` backend Python, `static/` interfaccia, `scripts/` installazione/aggiornamento/kiosk, `docs/` architettura e guida Google, `tests/` test automatici.
 
 Licenza: da decidere prima di eventuali riusi pubblici; finché non c'è un file `LICENSE`, valgono le regole standard sul diritto d'autore.
+
+
+Niente avvio automatico: la dashboard si lancia dal collegamento sul desktop, cosi' sullo stesso Raspberry si puo' scegliere quale aprire.

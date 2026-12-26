@@ -542,3 +542,6 @@ repository GitHub. Le chiamate esterne attuali sono il meteo a
 Open-Meteo e, solo con chiave TomTom configurata, il percorso col
 traffico a TomTom, con le coordinate configurate per meteo e
 tragitto.
+
+AVVIO MANUALE
+Niente avvio automatico al login o all'accensione: apri il collegamento sul desktop della dashboard che vuoi usare. Il backend parte in quel momento.
