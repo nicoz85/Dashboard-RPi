@@ -28,7 +28,44 @@ function goTo(next, { fromUser = true } = {}) {
 }
 navButtons.forEach((btn) => btn.addEventListener("click", () => goTo(Number(btn.dataset.page))));
 /* Manutenzione dal touch: niente tastiera sul pannello. */
-$("#maintenance-open").addEventListener("click", () => { $("#maintenance").hidden = false; });
+$("#maintenance-open").addEventListener("click", async () => {
+  $("#maintenance").hidden = false;
+  try {
+    const d = await (await fetch("/api/settings", { cache: "no-store" })).json();
+    $("#maintenance-version").textContent = "Versione in esecuzione: commit " + (d.version || "sconosciuta");
+  } catch { $("#maintenance-version").textContent = "Versione in esecuzione: non leggibile"; }
+});
+$("#maintenance-check").addEventListener("click", async () => {
+  const btn = $("#maintenance-check"), res = $("#maintenance-result");
+  btn.disabled = true; btn.textContent = "Verifico…"; res.textContent = "";
+  $("#maintenance-update").hidden = true;
+  try {
+    const data = await (await fetch("/api/check/update", { method: "POST" })).json();
+    res.textContent = (data.ok ? "✓ " : "✗ ") + data.message;
+    if (data.available) $("#maintenance-update").hidden = false;
+  } catch { res.textContent = "✗ Verifica non riuscita: dashboard non raggiungibile."; }
+  btn.disabled = false; btn.textContent = "Verifica repository";
+});
+$("#maintenance-update").addEventListener("click", async () => {
+  const btn = $("#maintenance-update"), res = $("#maintenance-result");
+  btn.disabled = true; res.textContent = "Avvio aggiornamento e riavvio…";
+  const oldVersion = $("#maintenance-version").textContent;
+  try {
+    const data = await (await fetch("/api/update/run", { method: "POST" })).json();
+    if (!data.ok) throw new Error(data.message || "Non avviato");
+    res.textContent = "✓ " + data.message;
+    const deadline = Date.now() + 90000;
+    const poll = async () => {
+      try {
+        const d = await (await fetch("/api/settings", { cache: "no-store" })).json();
+        if (d.version && !oldVersion.includes(d.version.split(" · ")[0])) { location.reload(); return; }
+      } catch { /* servizio in riavvio */ }
+      if (Date.now() < deadline) setTimeout(poll, 2000);
+      else res.textContent = "Aggiornamento in corso da un po': se la dashboard non si ricarica, esci al desktop e riaprila.";
+    };
+    setTimeout(poll, 3000);
+  } catch (err) { res.textContent = "✗ " + err.message; btn.disabled = false; }
+});
 $("#maintenance-cancel").addEventListener("click", () => { $("#maintenance").hidden = true; });
 $("#maintenance-exit").addEventListener("click", async () => {
   $("#maintenance-exit").textContent = "Esco…";
