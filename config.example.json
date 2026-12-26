@@ -20,7 +20,8 @@
       "enabled": true,
       "end": "07:00",
       "start": "21:30"
-    }
+    },
+    "theme": "auto"
   },
   "google": {
     "calendar_ids": [

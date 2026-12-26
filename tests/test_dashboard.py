@@ -12,7 +12,8 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.calendar_data import demo_events, group_events_by_day
-from app.config import DEFAULT_CONFIG, deep_merge, load_config, public_config
+from app.config import (DEFAULT_CONFIG, apply_settings, deep_merge,
+                        load_config, public_config)
 from app.google_integration import google_status, normalize_google_event, normalize_google_task
 from app.display import DisplayControl
 from app.holidays import easter_sunday, italian_holidays
@@ -46,6 +47,16 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(merged["location_name"], "Lecco")
         self.assertEqual(merged["display"]["auto_home_seconds"], 60)
         self.assertTrue(merged["display"]["night_mode"]["enabled"])
+
+    def test_theme_setting_choices(self):
+        config = json.loads(json.dumps(DEFAULT_CONFIG))
+        self.assertEqual(config["display"]["theme"], "auto")
+        values = apply_settings(config, {"display.theme": "nero"})
+        self.assertEqual(values["display.theme"], "nero")
+        values = apply_settings(config, {"display.theme": "eink"})
+        self.assertEqual(values["display.theme"], "eink")
+        with self.assertRaises(ValueError):
+            apply_settings(config, {"display.theme": "rosso"})
 
     def test_public_config_hides_credential_paths(self):
         public = public_config(load_config("/nonexistent/config.json"))

@@ -16,6 +16,9 @@ DEFAULT_CONFIG = {
     "server": {"host": "127.0.0.1", "port": 8765},
     "refresh": {"state_seconds": 300, "weather_minutes": 30},
     "display": {
+        # Sfondo: "auto" = e-ink di giorno e nero di notte,
+        # "eink" = sempre grigio carta, "nero" = sempre nero.
+        "theme": "auto",
         "auto_home_seconds": 120,
         "show_italian_holidays": True,
         # Festività locali aggiuntive (santi patroni). Per Nico: Como e Milano.
@@ -129,6 +132,7 @@ EDITABLE_SETTINGS = {
     "display.night_mode.start": ("time", None, None),
     "display.night_mode.end": ("time", None, None),
     "display.night_mode.dim_percent": ("int", 0, 60),
+    "display.theme": ("choice", ("auto", "eink", "nero"), None),
     "display.auto_home_seconds": ("int", 0, 600),
     "display.show_italian_holidays": ("bool", None, None),
 }
@@ -182,6 +186,9 @@ def apply_settings(config: dict, updates: dict) -> dict:
             if not (0 <= hour <= 23 and 0 <= minute <= 59):
                 raise ValueError(f"{dotted}: ora non valida.")
             value = f"{hour:02d}:{minute:02d}"
+        elif kind == "choice":
+            if value not in low:
+                raise ValueError(f"{dotted}: scelta non valida.")
         elif kind == "int":
             if isinstance(value, bool) or not isinstance(value, int):
                 raise ValueError(f"{dotted}: serve un numero intero.")

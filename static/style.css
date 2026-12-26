@@ -39,7 +39,7 @@ body {
   position: fixed; inset: 0; background: #000; opacity: 0;
   pointer-events: none; z-index: 40; transition: opacity 1.2s ease;
 }
-body.night #dimmer { opacity: var(--dim, .28); }
+body.dimmed #dimmer { opacity: var(--dim, .28); }
 
 #viewport { height: 100dvh; overflow: hidden; touch-action: pan-y; }
 #track {
@@ -328,3 +328,7 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
 #place-editor h1 { font-size: 26px; }
 #place-keyboard { gap: 4px; margin-top: 8px; }
 .place-key { height: 34px; }
+
+/* Scelta sfondo in Config: Automatico / E-ink / Nero */
+.config-choice { display: flex; gap: 6px; }
+.config-choice .toggle { padding: 8px 14px; }

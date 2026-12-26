@@ -97,14 +97,21 @@ function minutesOf(hhmm) {
   return h * 60 + m;
 }
 function applyNightMode(now = new Date()) {
+  const theme = config?.display?.theme ?? "auto";
   const night = config?.display?.night_mode;
-  if (!night?.enabled) { document.body.classList.remove("night"); return; }
-  const current = now.getHours() * 60 + now.getMinutes();
-  const start = minutesOf(night.start), end = minutesOf(night.end);
-  const isNight = start <= end ? current >= start && current < end
-                               : current >= start || current < end;
-  document.body.classList.toggle("night", isNight);
-  document.documentElement.style.setProperty("--dim", night.dim_opacity ?? 0.18);
+  let isNightWindow = false;
+  if (night?.enabled) {
+    const current = now.getHours() * 60 + now.getMinutes();
+    const start = minutesOf(night.start), end = minutesOf(night.end);
+    isNightWindow = start <= end ? current >= start && current < end
+                                 : current >= start || current < end;
+  }
+  // Sfondo nero: sempre, oppure di notte in automatico.
+  // L'attenuazione resta separata, secondo il suo orario.
+  document.body.classList.toggle(
+    "night", theme === "nero" || (theme === "auto" && isNightWindow));
+  document.body.classList.toggle("dimmed", isNightWindow);
+  document.documentElement.style.setProperty("--dim", night?.dim_opacity ?? 0.18);
 }
 setInterval(tickClock, 1000);
 tickClock();
@@ -455,6 +462,9 @@ setInterval(() => { checkLeave(); checkSleep(); }, 20 * 1000);
 
 /* ---------------- Config (impostazioni dal touch) ---------------- */
 const CONFIG_DEFS = [
+  { group: "Aspetto" },
+  { key: "display.theme", label: "Sfondo", type: "choice",
+    options: [["auto", "Automatico"], ["eink", "E-ink"], ["nero", "Nero"]] },
   { group: "Ora di uscire" },
   { key: "leave_reminder.enabled", label: "Avviso di uscita", type: "bool" },
   { key: "leave_reminder.time", label: "Ora di uscita", type: "time", step: 15 },
@@ -507,6 +517,30 @@ function renderConfig() {
   const list = $("#config-list");
   if (!settings) { list.innerHTML = '<p class="empty">Caricamento…</p>'; return; }
   list.innerHTML = "";
+  const themeDef = CONFIG_DEFS.find((d) => d.key === "display.theme");
+  if (themeDef) {
+    const h = document.createElement("h2");
+    h.className = "config-group"; h.textContent = "Aspetto";
+    list.appendChild(h);
+    const row = document.createElement("div"); row.className = "config-row";
+    const label = document.createElement("span"); label.className = "config-label";
+    label.textContent = themeDef.label; row.appendChild(label);
+    const group = document.createElement("div");
+    group.className = "config-choice";
+    for (const [optionValue, optionLabel] of themeDef.options) {
+      const btn = document.createElement("button"); btn.type = "button";
+      btn.className = "toggle" + (settings[themeDef.key] === optionValue ? " on" : "");
+      btn.textContent = optionLabel;
+      btn.addEventListener("click", () => {
+        if (settings[themeDef.key] !== optionValue) {
+          saveSetting(themeDef.key, optionValue);
+        }
+      });
+      group.appendChild(btn);
+    }
+    row.appendChild(group);
+    list.appendChild(row);
+  }
   const checksTitle = document.createElement("h2");
   checksTitle.className = "config-group"; checksTitle.textContent = "Verifiche";
   list.appendChild(checksTitle);
@@ -552,6 +586,7 @@ function renderConfig() {
     list.appendChild(row);
   }
   for (const def of CONFIG_DEFS) {
+    if (def.key === "display.theme" || def.group === "Aspetto") continue;
     if (def.group) {
       const h = document.createElement("h2");
       h.className = "config-group"; h.textContent = def.group;
@@ -561,7 +596,20 @@ function renderConfig() {
     const label = document.createElement("span"); label.className = "config-label";
     label.textContent = def.label; row.appendChild(label);
     const value = settings[def.key];
-    if (def.type === "bool") {
+    if (def.type === "choice") {
+      const group = document.createElement("div");
+      group.className = "config-choice";
+      for (const [optionValue, optionLabel] of def.options) {
+        const btn = document.createElement("button"); btn.type = "button";
+        btn.className = "toggle" + (value === optionValue ? " on" : "");
+        btn.textContent = optionLabel;
+        btn.addEventListener("click", () => {
+          if (value !== optionValue) saveSetting(def.key, optionValue);
+        });
+        group.appendChild(btn);
+      }
+      row.appendChild(group);
+    } else if (def.type === "bool") {
       const btn = document.createElement("button"); btn.type = "button";
       btn.className = "toggle" + (value ? " on" : "");
       btn.textContent = value ? "Attivo" : "Spento";
