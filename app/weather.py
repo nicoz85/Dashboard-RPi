@@ -47,10 +47,33 @@ def weather_label(code) -> str:
         return "Meteo non disponibile"
 
 
+def _at(values, index):
+    return values[index] if isinstance(values, list) and len(values) > index else None
+
+
 def parse_open_meteo(payload: dict, timezone: str = "Europe/Rome") -> dict:
     current = payload.get("current") or {}
     daily = payload.get("daily") or {}
+    hourly = payload.get("hourly") or {}
     code = current.get("weather_code")
+    # Domani mattina (08:00) per la riga "Domani" nel popup serale.
+    tomorrow_morning_temp = None
+    tomorrow_morning_code = None
+    times = hourly.get("time") or []
+    if times:
+        tomorrow = str(times[0])[:10]
+        # primo giorno diverso dal primo = domani; cerca le 08:00
+        days = []
+        for stamp in times:
+            day = str(stamp)[:10]
+            if day not in days:
+                days.append(day)
+        if len(days) > 1:
+            target = f"{days[1]}T08:00"
+            if target in times:
+                i = times.index(target)
+                tomorrow_morning_temp = _at(hourly.get("temperature_2m"), i)
+                tomorrow_morning_code = _at(hourly.get("weather_code"), i)
     return {
         "available": bool(current),
         "temperature": current.get("temperature_2m"),
@@ -61,6 +84,13 @@ def parse_open_meteo(payload: dict, timezone: str = "Europe/Rome") -> dict:
         "label": weather_label(code),
         "today_min": _first(daily.get("temperature_2m_min")),
         "today_max": _first(daily.get("temperature_2m_max")),
+        "tomorrow_min": _at(daily.get("temperature_2m_min"), 1),
+        "tomorrow_max": _at(daily.get("temperature_2m_max"), 1),
+        "tomorrow_label": weather_label(
+            tomorrow_morning_code
+            if tomorrow_morning_code is not None
+            else _at(daily.get("weather_code"), 1)),
+        "tomorrow_morning_temp": tomorrow_morning_temp,
         "sunrise": _time_part(_first(daily.get("sunrise"))),
         "sunset": _time_part(_first(daily.get("sunset"))),
         "observed_at": current.get("time"),
@@ -93,7 +123,8 @@ class WeatherService:
             "latitude": self.config["latitude"],
             "longitude": self.config["longitude"],
             "current": "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m",
-            "daily": "temperature_2m_max,temperature_2m_min,sunrise,sunset",
+            "daily": "temperature_2m_max,temperature_2m_min,sunrise,sunset,weather_code",
+            "hourly": "temperature_2m,weather_code",
             "timezone": self.config["timezone"],
             "forecast_days": 2,
         }

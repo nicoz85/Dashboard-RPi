@@ -248,3 +248,45 @@ class LeaveService:
         self._weather_cache = result
         self._weather_at = time.monotonic()
         return result
+
+
+def tomorrow_line(events: list, weather: dict, now: datetime,
+                  calendar_connected: bool) -> str:
+    """Una riga fattuale su domani per il popup serale.
+
+    Primo impegno (se il calendario e' collegato) e meteo del mattino.
+    Senza calendario collegato lo dichiara: non finge una giornata libera.
+    """
+    tomorrow = (now + timedelta(days=1)).date()
+    parts = []
+    if calendar_connected:
+        todays = []
+        for event in events or []:
+            start = str(event.get("start") or "")
+            if start[:10] != tomorrow.isoformat():
+                continue
+            if event.get("calendar_id") == "festivita-italiane":
+                parts.append(str(event.get("title") or "Festività"))
+                continue
+            todays.append(event)
+        timed = [e for e in todays if not e.get("all_day")]
+        timed.sort(key=lambda e: str(e.get("start") or ""))
+        if timed:
+            first = timed[0]
+            stamp = str(first.get("start") or "")
+            hour = stamp[11:16] if len(stamp) >= 16 else ""
+            title = str(first.get("title") or "Impegno")
+            parts.append(f"primo impegno {hour} {title}".strip())
+        elif todays:
+            parts.append(str(todays[0].get("title") or "Impegno tutto il giorno"))
+        elif not parts:
+            parts.append("nessun impegno in calendario")
+    else:
+        parts.append("calendario non collegato")
+    temp = (weather or {}).get("tomorrow_morning_temp")
+    label = (weather or {}).get("tomorrow_label")
+    if temp is not None and label:
+        parts.append(f"mattino {round(temp)}°, {str(label).lower()}")
+    elif label:
+        parts.append(f"mattino {str(label).lower()}")
+    return "Domani: " + " · ".join(parts) + "."

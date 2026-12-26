@@ -575,6 +575,7 @@ function renderConfig() {
   for (const check of [
     { path: "/api/check/tomtom", label: "Chiave TomTom (traffico)" },
     { path: "/api/check/google", label: "Collegamento Google" },
+    { path: "/api/check/update", label: "Aggiornamenti dashboard" },
   ]) {
     const row = document.createElement("div"); row.className = "config-row";
     const label = document.createElement("span"); label.className = "config-label";

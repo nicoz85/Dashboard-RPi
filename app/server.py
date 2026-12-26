@@ -29,7 +29,7 @@ from app.config import (PROJECT_ROOT, apply_settings, editable_settings,
                         load_config, public_config, save_local_config)
 from app.display import DisplayControl
 from app.holidays import italian_holidays
-from app.leave import LeaveService, is_leave_day
+from app.leave import LeaveService, is_leave_day, tomorrow_line
 from app.google_integration import GoogleNotConfigured, fetch_google_events, google_status
 from app.tasks import TaskStore
 from app.weather import WeatherService
@@ -91,6 +91,7 @@ class Dashboard:
         self.tasks = TaskStore(data_dir / "tasks.json")
         self.weather = WeatherService(config)
         self.leave = LeaveService(config)
+        self.data_dir = data_dir
         self.display = DisplayControl(data_dir)
 
     def calendar(self) -> dict:
@@ -154,7 +155,14 @@ class Dashboard:
         except (TypeError, ValueError):
             in_window = False
         if leave.get("enabled", True) and (force or (active and in_window)):
-            payload["summary"] = self.leave.summary(now)
+            summary = dict(self.leave.summary(now))
+            calendar = self.calendar()
+            line = tomorrow_line(
+                calendar.get("events") or [], self.weather.get(), now,
+                calendar.get("source") == "google")
+            summary["lines"] = list(summary.get("lines") or []) + [line]
+            summary["tomorrow"] = line
+            payload["summary"] = summary
         return payload
 
     def geocode_candidates(self, name: str) -> list[dict]:
@@ -200,6 +208,50 @@ class Dashboard:
             return text if out.returncode == 0 and text else "versione sconosciuta"
         except (OSError, subprocess.TimeoutExpired):
             return "versione sconosciuta"
+
+    def update_status(self, force: bool = False) -> dict:
+        """Controllo aggiornamenti discreto: confronto con GitHub.
+
+        Cache di un giorno su file locale: niente richieste continue.
+        Solo informazione in Config, mai popup o avvisi in home.
+        """
+        import time as _time
+        cache_path = self.data_dir / "update-check.json"
+        if not force:
+            try:
+                cached = json.loads(cache_path.read_text(encoding="utf-8"))
+                if _time.time() - float(cached.get("checked_at", 0)) < 24 * 3600:
+                    return cached["result"]
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+        def git(*args):
+            out = subprocess.run(["git", "-C", str(PROJECT_ROOT), *args],
+                                 capture_output=True, text=True, timeout=10)
+            return out.stdout.strip() if out.returncode == 0 else ""
+        local = git("rev-parse", "HEAD")
+        remote_line = git("ls-remote", "origin", "main")
+        remote = remote_line.split()[0] if remote_line else ""
+        if not local or not remote:
+            result = {"available": None, "ok": False,
+                      "message": "Controllo aggiornamenti non riuscito: "
+                                 "GitHub non raggiungibile o copia locale "
+                                 "senza Git. Riprova più tardi."}
+        elif local == remote:
+            result = {"available": False, "ok": True,
+                      "message": f"Dashboard aggiornata (versione {local[:7]})."}
+        else:
+            result = {"available": True, "ok": True,
+                      "message": "Aggiornamento disponibile su GitHub. "
+                                 "Quando vuoi, aggiorna dal desktop con "
+                                 "\u201cAggiorna Dashboard\u201d."}
+        try:
+            self.data_dir.mkdir(parents=True, exist_ok=True)
+            cache_path.write_text(json.dumps(
+                {"checked_at": _time.time(), "result": result},
+                ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+        return result
 
     def state(self) -> dict:
         tz = ZoneInfo(self.config["timezone"])
@@ -336,6 +388,8 @@ def make_handler(dashboard: Dashboard):
                             "Nessuna chiave TomTom configurata su questo dispositivo."})
                     return self.send_json({"ok": False, "message":
                         "TomTom non risponde: " + travel.get("error_message", "errore sconosciuto") + "."})
+                if path == "/api/check/update":
+                    return self.send_json(dashboard.update_status(force=True))
                 if path == "/api/check/google":
                     status = google_status(dashboard.config)
                     if status["connected"]:

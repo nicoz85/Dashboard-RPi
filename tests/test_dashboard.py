@@ -17,7 +17,8 @@ from app.config import (DEFAULT_CONFIG, apply_settings, deep_merge,
 from app.google_integration import google_status, normalize_google_event, normalize_google_task
 from app.display import DisplayControl
 from app.holidays import easter_sunday, italian_holidays
-from app.leave import LeaveService, is_leave_day, route_message, summarize_point
+from app.leave import (LeaveService, is_leave_day, route_message,
+                       summarize_point, tomorrow_line)
 from app.server import Dashboard, make_handler, rank_places
 from app.tasks import TaskStore
 from app.weather import parse_open_meteo, weather_label
@@ -93,6 +94,24 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual((device / "brightness").read_text(), "10")
             control.wake(40)
             self.assertEqual((device / "brightness").read_text(), "80")
+
+    def test_tomorrow_line_first_event_and_morning_weather(self):
+        tz = ZoneInfo("Europe/Rome")
+        now = datetime(2026, 12, 28, 19, 0, tzinfo=tz)  # lunedi sera
+        events = [
+            {"title": "Riunione team", "start": "2026-12-29T09:30:00+01:00",
+             "all_day": False, "calendar_id": "lavoro"},
+            {"title": "Dentista", "start": "2026-12-29T08:00:00+01:00",
+             "all_day": False, "calendar_id": "personale"},
+        ]
+        weather = {"tomorrow_morning_temp": 4.6, "tomorrow_label": "Sereno"}
+        line = tomorrow_line(events, weather, now, True)
+        self.assertEqual(
+            line, "Domani: primo impegno 08:00 Dentista · mattino 5°, sereno.")
+        line = tomorrow_line([], weather, now, False)
+        self.assertIn("calendario non collegato", line)
+        line = tomorrow_line([], weather, now, True)
+        self.assertIn("nessun impegno in calendario", line)
 
     def test_public_config_hides_credential_paths(self):
         public = public_config(load_config("/nonexistent/config.json"))
