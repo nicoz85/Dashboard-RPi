@@ -21,6 +21,9 @@ DEFAULT_CONFIG = {
         "theme": "auto",
         # Luminosita generale del pannello (retroilluminazione).
         "brightness_percent": 100,
+        # Scorrimento automatico pagine e tempo di transizione.
+        "auto_slide_enabled": False,
+        "auto_slide_seconds": 15,
         "auto_home_seconds": 120,
         "show_italian_holidays": True,
         # Festività locali aggiuntive (santi patroni). Per Nico: Como e Milano.
@@ -136,6 +139,8 @@ EDITABLE_SETTINGS = {
     "display.night_mode.dim_percent": ("int", 0, 60),
     "display.theme": ("choice", ("auto", "eink", "nero"), None),
     "display.brightness_percent": ("int", 10, 100),
+    "display.auto_slide_enabled": ("bool", None, None),
+    "display.auto_slide_seconds": ("int", 5, 120),
     "display.auto_home_seconds": ("int", 0, 600),
     "display.show_italian_holidays": ("bool", None, None),
 }

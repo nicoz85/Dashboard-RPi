@@ -348,3 +348,4 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
   cursor: pointer; touch-action: manipulation;
 }
 .place-result-btn:active { background: var(--accent); color: var(--paper); }
+.home-value { font-size: 26px; font-weight: 600; padding: 4px 0 2px; }

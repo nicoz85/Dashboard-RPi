@@ -23,7 +23,7 @@ function goTo(next, { fromUser = true } = {}) {
   track.style.transform = `translateX(${-page * 100}vw)`;
   navButtons.forEach((btn, i) => btn.classList.toggle("active", i === page));
   history.replaceState(null, "", HASHES[page]);
-  if (fromUser) restartAutoHome();
+  if (fromUser) { restartAutoHome(); scheduleAutoSlide(); }
   $("#scroll-buttons").hidden = page === 0;
 }
 navButtons.forEach((btn) => btn.addEventListener("click", () => goTo(Number(btn.dataset.page))));
@@ -105,6 +105,31 @@ function restartAutoHome() {
   if (seconds > 0 && page !== 0) {
     autoHomeTimer = setTimeout(() => goTo(0, { fromUser: false }), seconds * 1000);
   }
+}
+
+/* Scorrimento automatico pagine (Config → Aspetto): avanza in loop,
+   pausa su tocco/navigazione manuale e con popup o Config aperti. */
+let autoSlideTimer = null;
+function autoSlideBlocked() {
+  const configPage = HASHES.indexOf("#config");
+  if (page === configPage) return true;
+  for (const sel of ["#maintenance", "#leave-popup", "#sleep-overlay", "#place-editor"]) {
+    const el = $(sel);
+    if (el && !el.hidden) return true;
+  }
+  return false;
+}
+function scheduleAutoSlide() {
+  clearTimeout(autoSlideTimer);
+  if (!config?.display?.auto_slide_enabled) return;
+  const seconds = Math.min(120, Math.max(5, config.display.auto_slide_seconds ?? 15));
+  autoSlideTimer = setTimeout(() => {
+    if (!autoSlideBlocked()) {
+      const total = HASHES.length;
+      goTo((page + 1) % total, { fromUser: false });
+    }
+    scheduleAutoSlide();
+  }, seconds * 1000);
 }
 
 /* ---------------- Orologio e notte ---------------- */
@@ -217,6 +242,33 @@ function groupByDay(events) {
   return [...groups.entries()].sort().map(([date, evts]) => ({ date, events: evts }));
 }
 
+
+function renderHomeLakeAir(state) {
+  const lake = state.lake, air = state.air;
+  if (lake?.available) {
+    $("#home-lake").textContent = `${Math.round(lake.level_cm)} cm`;
+    const trend = lake.trend_24h_cm == null ? "" :
+      ` · ${lake.trend_24h_cm > 0 ? "+" : ""}${lake.trend_24h_cm} cm in 24 ore`;
+    $("#home-lake-detail").textContent =
+      `Stazione ${lake.station}${trend} · Fonte: ARPA Lombardia` +
+      (lake.stale ? " · ultimo dato salvato" : "");
+  } else {
+    $("#home-lake").textContent = "Non disponibile";
+    $("#home-lake-detail").textContent =
+      "La fonte ARPA Lombardia non risponde ora. Riprovo da solo.";
+  }
+  if (air?.available) {
+    $("#home-air").textContent = `AQI ${air.aqi ?? "—"} · ${air.aqi_label}`;
+    $("#home-air-detail").textContent =
+      `PM2.5 ${air.pm2_5 ?? "—"} · PM10 ${air.pm10 ?? "—"} · Fonte: Open-Meteo CAMS` +
+      (air.stale ? " · ultimo dato salvato" : "");
+  } else {
+    $("#home-air").textContent = "Non disponibile";
+    $("#home-air-detail").textContent =
+      "La fonte Open-Meteo non risponde ora. Riprovo da solo.";
+  }
+}
+
 function renderCalendar(calendar) {
   lastCalendar = calendar;
   const calendars = calendarList(calendar);
@@ -237,12 +289,6 @@ function renderCalendar(calendar) {
   const showCalendar = calendarFilter === "all" && calendars.length > 1;
 
   const now = new Date();
-  const upcoming = events.filter((e) => e.all_day
-    ? e.start >= now.toISOString().slice(0, 10)
-    : new Date(e.end || e.start) >= now);
-  $("#home-events").innerHTML = upcoming.length
-    ? upcoming.slice(0, 3).map((e) => eventRow(e, { withDay: true })).join("")
-    : `<li class="empty">Nessun impegno in arrivo.</li>`;
 
   const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: config?.timezone }).format(now);
   const days = groupByDay(events);
@@ -302,10 +348,12 @@ async function loadState() {
     renderWeather(state.weather);
     leaveState = state.leave;
     if (state.leave?.summary) leaveSummary = state.leave.summary;
+    renderHomeLakeAir(state);
     renderCalendar(state.calendar);
     renderTasks(state.tasks);
     applyNightMode();
     restartAutoHome();
+    scheduleAutoSlide();
     checkLeave();
     checkSleep();
   } catch {
@@ -504,6 +552,9 @@ const CONFIG_DEFS = [
     options: [["auto", "Automatico"], ["eink", "E-ink"], ["nero", "Nero"]] },
   { key: "display.brightness_percent", label: "Luminosità generale (%)",
     type: "int", step: 10, min: 10, max: 100 },
+  { key: "display.auto_slide_enabled", label: "Scorrimento automatico pagine", type: "bool" },
+  { key: "display.auto_slide_seconds", label: "Tempo di transizione (secondi)",
+    type: "int", step: 5, min: 5, max: 120 },
   { group: "Ora di uscire" },
   { key: "leave_reminder.enabled", label: "Avviso di uscita", type: "bool" },
   { key: "leave_reminder.time", label: "Ora di uscita", type: "time", step: 15 },
@@ -605,6 +656,39 @@ function renderConfig() {
       brow.append(minus, val, plus);
       list.appendChild(brow);
     }
+
+    // Scorrimento automatico pagine, sotto Aspetto.
+    const slideRow = document.createElement("div"); slideRow.className = "config-row";
+    const slideLabel = document.createElement("span"); slideLabel.className = "config-label";
+    slideLabel.textContent = "Scorrimento automatico pagine"; slideRow.appendChild(slideLabel);
+    const slideBtn = document.createElement("button"); slideBtn.type = "button";
+    const slideOn = !!settings["display.auto_slide_enabled"];
+    slideBtn.className = "toggle" + (slideOn ? " on" : "");
+    slideBtn.textContent = slideOn ? "Attivo" : "Spento";
+    slideBtn.addEventListener("click", () =>
+      saveSetting("display.auto_slide_enabled", !slideOn));
+    slideRow.appendChild(slideBtn);
+    list.appendChild(slideRow);
+    const secsRow = document.createElement("div"); secsRow.className = "config-row";
+    const secsLabel = document.createElement("span"); secsLabel.className = "config-label";
+    secsLabel.textContent = "Tempo di transizione (secondi)"; secsRow.appendChild(secsLabel);
+    const secsValue = settings["display.auto_slide_seconds"] ?? 15;
+    const secsMinus = document.createElement("button"); secsMinus.type = "button";
+    secsMinus.textContent = "−";
+    secsMinus.setAttribute("aria-label", "Diminuisci tempo di transizione");
+    const secsVal = document.createElement("span"); secsVal.className = "config-value";
+    secsVal.textContent = secsValue;
+    const secsPlus = document.createElement("button"); secsPlus.type = "button";
+    secsPlus.textContent = "+";
+    secsPlus.setAttribute("aria-label", "Aumenta tempo di transizione");
+    const changeSecs = (dir) => {
+      const next = Math.min(120, Math.max(5, secsValue + dir * 5));
+      if (next !== secsValue) saveSetting("display.auto_slide_seconds", next);
+    };
+    secsMinus.addEventListener("click", () => changeSecs(-1));
+    secsPlus.addEventListener("click", () => changeSecs(1));
+    secsRow.append(secsMinus, secsVal, secsPlus);
+    list.appendChild(secsRow);
   }
   const checksTitle = document.createElement("h2");
   checksTitle.className = "config-group"; checksTitle.textContent = "Verifiche";
@@ -612,6 +696,8 @@ function renderConfig() {
   for (const check of [
     { path: "/api/check/tomtom", label: "Chiave TomTom (traffico)" },
     { path: "/api/check/weather", label: "Meteo (Open-Meteo)" },
+    { path: "/api/check/lake", label: "Livello del lago (ARPA Lombardia)" },
+    { path: "/api/check/air", label: "Qualità dell'aria (Open-Meteo CAMS)" },
     { path: "/api/check/google", label: "Collegamento Google" },
     { path: "/api/check/update", label: "Aggiornamenti dashboard" },
   ]) {
@@ -694,7 +780,7 @@ function renderConfig() {
     list.appendChild(row);
   }
   for (const def of CONFIG_DEFS) {
-    if (def.key === "display.theme" || def.key === "display.brightness_percent" || def.group === "Aspetto") continue;
+    if (def.key === "display.theme" || def.key === "display.brightness_percent" || def.key === "display.auto_slide_enabled" || def.key === "display.auto_slide_seconds" || def.group === "Aspetto") continue;
     if (def.group) {
       const h = document.createElement("h2");
       h.className = "config-group"; h.textContent = def.group;

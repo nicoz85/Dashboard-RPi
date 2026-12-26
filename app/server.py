@@ -32,6 +32,7 @@ from app.holidays import italian_holidays
 from app.leave import LeaveService, is_leave_day, tomorrow_line
 from app.google_integration import GoogleNotConfigured, fetch_google_events, google_status
 from app.tasks import TaskStore
+from app.lake_air import LakeAirService
 from app.weather import WeatherService
 
 STATIC_DIR = PROJECT_ROOT / "static"
@@ -90,6 +91,7 @@ class Dashboard:
         data_dir = data_dir or Path(os.environ.get("DASHBOARD_DATA_DIR", PROJECT_ROOT / "data"))
         self.tasks = TaskStore(data_dir / "tasks.json")
         self.weather = WeatherService(config)
+        self.lake_air = LakeAirService(config)
         self.leave = LeaveService(config)
         self.data_dir = data_dir
         self.display = DisplayControl(data_dir)
@@ -259,6 +261,8 @@ class Dashboard:
             "now": datetime.now(tz).isoformat(),
             "config": public_config(self.config),
             "weather": self.weather.get(),
+            "air": self.lake_air.air(),
+            "lake": self.lake_air.lake(),
             "calendar": self.calendar(),
             "tasks": self.tasks.list(),
             "leave": self.leave_payload(),
@@ -425,6 +429,25 @@ def make_handler(dashboard: Dashboard):
                     return self.send_json({"ok": True, "message":
                         "Aggiornamento avviato: la dashboard si riavvia "
                         "da sola tra pochi secondi, non chiuderla."})
+                if path == "/api/check/air":
+                    air = dashboard.lake_air.air(force=True)
+                    if air.get("available") and not air.get("stale"):
+                        return self.send_json({"ok": True, "message":
+                            f"Aria funziona: indice {air.get('aqi')} "
+                            f"({str(air.get('aqi_label','')).lower()}) "
+                            f"(Open-Meteo CAMS)."})
+                    return self.send_json({"ok": False, "message":
+                        "Qualità aria non aggiornata: fonte Open-Meteo "
+                        "non raggiungibile ora."})
+                if path == "/api/check/lake":
+                    lake = dashboard.lake_air.lake(force=True)
+                    if lake.get("available") and not lake.get("stale"):
+                        return self.send_json({"ok": True, "message":
+                            f"Livello lago funziona: {round(lake.get('level_cm'))} cm "
+                            f"a {lake.get('station')} (ARPA Lombardia)."})
+                    return self.send_json({"ok": False, "message":
+                        "Livello lago non aggiornato: fonte ARPA non "
+                        "raggiungibile ora."})
                 if path == "/api/check/google":
                     status = google_status(dashboard.config)
                     if status["connected"]:
