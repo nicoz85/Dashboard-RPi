@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.calendar_data import group_events_by_day
 from app.connectivity import ConnectivityService
 from app.config import (PROJECT_ROOT, apply_settings, editable_settings,
-                        load_config, public_config, save_local_config)
+                        load_config, public_config, sanitized_backup, save_local_config)
 from app.display import DisplayControl
 from app.holidays import italian_holidays
 from app.leave import LeaveService, is_leave_day, tomorrow_line
@@ -257,6 +257,52 @@ class Dashboard:
             pass
         return result
 
+    def backup(self, restore: bool) -> dict:
+        """Backup locale senza segreti: file in home e copia in data/.
+
+        Mai su GitHub: resta solo su questo Raspberry. La chiave TomTom
+        e le coordinate precise non sono incluse e vanno reinserite.
+        """
+        import os as _os
+        name = "backup-dashboard-home.json" if "8767" in str(
+            self.config.get("server", {}).get("port", "")) else "backup-dashboard.json"
+        home_file = Path.home() / name
+        data_file = self.data_dir / "backup-configurazione.json"
+        if not restore:
+            payload = sanitized_backup(self.config)
+            self.data_dir.mkdir(parents=True, exist_ok=True)
+            home_file.parent.mkdir(parents=True, exist_ok=True)
+            for target in (data_file, home_file):
+                target.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                                  encoding="utf-8")
+                try:
+                    _os.chmod(target, 0o600)
+                except OSError:
+                    pass
+            return {"ok": True, "message":
+                    f"Configurazione salvata in {home_file} (solo su questo "
+                    "Raspberry, senza chiavi né coordinate precise). "
+                    "Non metterla su GitHub."}
+        source = data_file if data_file.exists() else home_file
+        if not source.exists():
+            return {"ok": False, "message":
+                    "Nessun backup trovato: prima tocca Salva configurazione."}
+        try:
+            payload = json.loads(source.read_text(encoding="utf-8"))
+            restored = payload.get("configurazione") if isinstance(payload, dict) else None
+            if not isinstance(restored, dict):
+                raise ValueError
+        except (OSError, ValueError, json.JSONDecodeError):
+            return {"ok": False, "message": "Backup non leggibile: non ho cambiato niente."}
+        from app.config import deep_merge
+        merged = deep_merge(self.config, restored)
+        self.config.clear(); self.config.update(merged)
+        save_local_config(self.config)
+        return {"ok": True, "message":
+                "Configurazione ripristinata dal backup. Chiave TomTom e "
+                "coordinate precise, se servono, vanno reinserite."}
+
+
     def state(self) -> dict:
         tz = ZoneInfo(self.config["timezone"])
         return {
@@ -458,6 +504,9 @@ def make_handler(dashboard: Dashboard):
                         return self.send_json({"ok": True, "message":
                             "Google collegato: credenziali e token presenti sul dispositivo."})
                     return self.send_json({"ok": False, "message": status["message"]})
+
+                if path in ("/api/backup/save", "/api/backup/restore"):
+                    return self.send_json(dashboard.backup(path.endswith("restore")))
                 if path == "/api/settings":
                     updates = self.read_json()
                     settings = apply_settings(dashboard.config, updates)

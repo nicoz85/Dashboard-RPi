@@ -390,3 +390,16 @@ class ConnectivityTest(unittest.TestCase):
         self.assertEqual(len(calls), 1)  # cache: niente martellamento
         svc2 = ConnectivityService(probe=lambda: (_ for _ in ()).throw(OSError()))
         self.assertEqual(svc2.online(), {"online": False})
+
+
+class BackupSanitizeTests(unittest.TestCase):
+    def test_backup_excludes_secrets_and_coordinates(self):
+        from app.config import sanitized_backup
+        cfg = {"display": {"theme": "nero"},
+               "leave_reminder": {"tomtom_api_key": "SEGRETO",
+                                  "to": {"name": "Casa", "latitude": 1, "longitude": 2}},
+               "google": {"token_path": "/x"}}
+        text = str(sanitized_backup(cfg))
+        self.assertNotIn("SEGRETO", text)
+        self.assertNotIn("latitude", text)
+        self.assertIn("nero", text)

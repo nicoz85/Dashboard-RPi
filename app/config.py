@@ -236,3 +236,26 @@ def save_local_config(config: dict, path: str | Path | None = None) -> Path:
             pass
         raise
     return config_path
+
+
+# --- Backup configurazione (solo locale, mai su GitHub) -------------------
+_SECRET_KEYS = {"tomtom_api_key", "api_key", "token", "password", "secret",
+                "credentials_path", "token_path", "latitude", "longitude"}
+
+def sanitized_backup(config: dict) -> dict:
+    """Copia per backup senza segreti né coordinate precise.
+
+    La chiave TomTom e le coordinate dei luoghi NON entrano nel backup:
+    al ripristino vanno reinserite. Il file resta solo sul dispositivo.
+    """
+    def clean(node):
+        if isinstance(node, dict):
+            return {k: clean(v) for k, v in node.items()
+                    if k not in _SECRET_KEYS}
+        if isinstance(node, list):
+            return [clean(v) for v in node]
+        return copy.deepcopy(node)
+    backup = clean(config)
+    backup.pop("google", None)
+    return {"tipo": "backup-configurazione-dashboard", "versione": 1,
+            "configurazione": backup}

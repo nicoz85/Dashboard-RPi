@@ -210,12 +210,13 @@ function renderWeather(weather) {
   }
   $("#weather-temp").textContent = `${Math.round(weather.temperature)}°`;
   $("#weather-label").textContent = weather.label;
+  const sunEl = $("#home-sun");
+  if (sunEl) sunEl.textContent = `alba ${weather.sunrise || "—"} · tramonto ${weather.sunset || "—"}`;
   const parts = [];
   if (weather.today_min != null && weather.today_max != null)
     parts.push(`min ${Math.round(weather.today_min)}° · max ${Math.round(weather.today_max)}°`);
   if (weather.feels_like != null) parts.push(`percepiti ${Math.round(weather.feels_like)}°`);
-  if (weather.sunset) parts.push(`tramonto ${weather.sunset}`);
-  if (weather.stale) parts.push("dato non aggiornato");
+  if (weather.stale) parts.push(weather.fetched_at ? "dati salvati delle " + timeFmt.format(new Date(weather.fetched_at)) : "dati salvati");
   $("#weather-detail").textContent = parts.join("   ·   ");
 }
 
@@ -341,7 +342,6 @@ async function loadState() {
     setFormatters(config.timezone); lastMinute = ""; tickClock();
     $("#home-place").textContent = config.location_name;
     $("#demo-badge").hidden = true;
-    $("#status").textContent = state.weather?.stale ? "offline · dati salvati" : "aggiornato";
     renderWeather(state.weather);
     leaveState = state.leave;
     if (state.leave?.summary) leaveSummary = state.leave.summary;
@@ -354,7 +354,6 @@ async function loadState() {
     checkLeave();
     checkSleep();
   } catch {
-    $("#status").textContent = "offline";
   }
 }
 loadState();
@@ -687,6 +686,33 @@ function renderConfig() {
     secsRow.append(secsMinus, secsVal, secsPlus);
     list.appendChild(secsRow);
   }
+
+  const backupTitle = document.createElement("h2");
+  backupTitle.className = "config-group"; backupTitle.textContent = "Salvataggio impostazioni";
+  list.appendChild(backupTitle);
+  const backupNote = document.createElement("div");
+  backupNote.className = "config-check-result";
+  backupNote.textContent = "Il backup resta solo su questo Raspberry, senza chiavi né coordinate precise: la chiave TomTom, se presente, andrà reinserita. Non va mai messo su GitHub o repository pubblici.";
+  list.appendChild(backupNote);
+  const backupRow = document.createElement("div"); backupRow.className = "config-row";
+  const backupLabel = document.createElement("span"); backupLabel.className = "config-label";
+  backupLabel.textContent = "Configurazione"; backupRow.appendChild(backupLabel);
+  const backupResult = document.createElement("div"); backupResult.className = "config-check-result";
+  for (const [label, path] of [["Salva configurazione", "/api/backup/save"], ["Ripristina", "/api/backup/restore"]]) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "toggle";
+    b.textContent = label;
+    b.addEventListener("click", async () => {
+      b.disabled = true; backupResult.textContent = "Un momento…";
+      try {
+        const data = await (await fetch(path, { method: "POST" })).json();
+        backupResult.textContent = (data.ok ? "✓ " : "✗ ") + data.message;
+        if (data.ok && path.endsWith("restore")) { await loadSettings(); loadState(); }
+      } catch { backupResult.textContent = "✗ Operazione non riuscita: dashboard non raggiungibile."; }
+      b.disabled = false;
+    });
+    backupRow.appendChild(b);
+  }
+  list.append(backupRow, backupResult);
   const checksTitle = document.createElement("h2");
   checksTitle.className = "config-group"; checksTitle.textContent = "Verifiche";
   list.appendChild(checksTitle);

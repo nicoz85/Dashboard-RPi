@@ -545,3 +545,15 @@ tragitto.
 
 AVVIO MANUALE
 Niente avvio automatico al login o all'accensione: apri il collegamento sul desktop della dashboard che vuoi usare. Il backend parte in quel momento.
+
+SALVATAGGIO IMPOSTAZIONI (BACKUP)
+In Config, sezione "Salvataggio impostazioni":
+- "Salva configurazione" scrive il backup sul Raspberry, nella cartella
+  personale, file backup-dashboard.json, con una copia interna per il
+  ripristino. Il download dal browser kiosk non e' pratico senza
+  tastiera: per questo il file resta sul Pi, col percorso dichiarato.
+- "Ripristina" ricarica l'ultimo backup salvato.
+Il backup NON contiene chiavi (es. TomTom) ne' coordinate precise dei
+luoghi: al ripristino vanno reinserite. NON va mai messo su GitHub o
+repository pubblici: contiene le tue impostazioni personali. Al massimo,
+in futuro, un repository privato separato, solo se lo decidi tu.
