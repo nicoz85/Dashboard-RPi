@@ -73,6 +73,27 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(ranked[0]["latitude"], 45.8081)
         self.assertEqual(ranked[-1]["name"], "Comore (Comore)")
 
+    def test_general_brightness_setting_and_wake_level(self):
+        config = json.loads(json.dumps(DEFAULT_CONFIG))
+        values = apply_settings(config, {"display.brightness_percent": 40})
+        self.assertEqual(values["display.brightness_percent"], 40)
+        with self.assertRaises(ValueError):
+            apply_settings(config, {"display.brightness_percent": 5})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            device = root / "backlight" / "panel"
+            device.mkdir(parents=True)
+            (device / "max_brightness").write_text("200")
+            (device / "brightness").write_text("200")
+            (device / "bl_power").write_text("0")
+            control = DisplayControl(root / "data", root / "backlight")
+            control.set_brightness(40)
+            self.assertEqual((device / "brightness").read_text(), "80")
+            control.sleep(5)
+            self.assertEqual((device / "brightness").read_text(), "10")
+            control.wake(40)
+            self.assertEqual((device / "brightness").read_text(), "80")
+
     def test_public_config_hides_credential_paths(self):
         public = public_config(load_config("/nonexistent/config.json"))
         self.assertNotIn("credentials_path", json.dumps(public))

@@ -43,6 +43,23 @@ class DisplayControl:
     def _state_path(self) -> Path:
         return self.data_dir / "display.json"
 
+    def set_brightness(self, brightness_percent: int) -> dict:
+        """Luminosita generale da sveglio, scelta dall'utente in Config."""
+        device = self._device()
+        if device is None:
+            return {"hardware": False, "reason": "nessun controllo retroilluminazione"}
+        maximum = self._read_int(device / "max_brightness") or 255
+        percent = max(10, min(100, int(brightness_percent)))
+        target = max(1, min(maximum, round(maximum * percent / 100)))
+        self._saved_brightness = target
+        wrote_power = self._write(device / "bl_power", 0)
+        wrote_brightness = self._write(device / "brightness", target)
+        if wrote_power or wrote_brightness:
+            return {"hardware": True, "brightness": target,
+                    "max_brightness": maximum}
+        return {"hardware": False,
+                "reason": "permesso negato sulla retroilluminazione"}
+
     def sleep(self, brightness_percent: int = 5) -> dict:
         device = self._device()
         if device is None:
@@ -70,7 +87,7 @@ class DisplayControl:
         return {"hardware": False,
                 "reason": "permesso negato sulla retroilluminazione"}
 
-    def wake(self) -> dict:
+    def wake(self, brightness_percent: int | None = None) -> dict:
         device = self._device()
         if device is None:
             return {"hardware": False, "reason": "nessun controllo retroilluminazione"}
@@ -82,8 +99,14 @@ class DisplayControl:
                     self._state_path().read_text(encoding="utf-8"))["brightness"])
             except (OSError, ValueError, KeyError, TypeError):
                 restore = maximum
-        # Mai risvegliare a un livello da standby: minimo 70% del massimo.
-        restore = max(round(maximum * 0.7), min(maximum, restore))
+        if brightness_percent is not None:
+            # La luminosita generale scelta dall'utente vince sempre:
+            # se ha scelto il 30%, al risveglio torna il 30%.
+            percent = max(10, min(100, int(brightness_percent)))
+            restore = max(1, round(maximum * percent / 100))
+        else:
+            # Mai risvegliare a un livello da standby: minimo 70%.
+            restore = max(round(maximum * 0.7), min(maximum, restore))
         wrote_power = self._write(device / "bl_power", 0)
         wrote_brightness = self._write(device / "brightness", restore)
         if wrote_power or wrote_brightness:

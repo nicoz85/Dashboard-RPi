@@ -343,8 +343,12 @@ def make_handler(dashboard: Dashboard):
                             "Google collegato: credenziali e token presenti sul dispositivo."})
                     return self.send_json({"ok": False, "message": status["message"]})
                 if path == "/api/settings":
-                    settings = apply_settings(dashboard.config, self.read_json())
+                    updates = self.read_json()
+                    settings = apply_settings(dashboard.config, updates)
                     save_local_config(dashboard.config)
+                    if "display.brightness_percent" in updates:
+                        dashboard.display.set_brightness(
+                            int(dashboard.config["display"]["brightness_percent"]))
                     return self.send_json({"settings": settings})
                 if path == "/api/kiosk/exit":
                     # Solo locale (backend su 127.0.0.1): chiude Chromium kiosk
@@ -361,7 +365,9 @@ def make_handler(dashboard: Dashboard):
                         return self.send_json(dashboard.display.sleep(
                             int(sleep_cfg.get("brightness_percent", 5))))
                     if action == "wake":
-                        return self.send_json(dashboard.display.wake())
+                        return self.send_json(dashboard.display.wake(
+                            int(dashboard.config.get("display", {})
+                                .get("brightness_percent", 100))))
                     return self.send_json({"error": "Azione non valida"}, 400)
                 if path == "/api/tasks":
                     task = dashboard.tasks.add(self.read_json().get("title", ""))

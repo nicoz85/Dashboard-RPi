@@ -19,6 +19,8 @@ DEFAULT_CONFIG = {
         # Sfondo: "auto" = e-ink di giorno e nero di notte,
         # "eink" = sempre grigio carta, "nero" = sempre nero.
         "theme": "auto",
+        # Luminosita generale del pannello (retroilluminazione).
+        "brightness_percent": 100,
         "auto_home_seconds": 120,
         "show_italian_holidays": True,
         # Festività locali aggiuntive (santi patroni). Per Nico: Como e Milano.
@@ -133,6 +135,7 @@ EDITABLE_SETTINGS = {
     "display.night_mode.end": ("time", None, None),
     "display.night_mode.dim_percent": ("int", 0, 60),
     "display.theme": ("choice", ("auto", "eink", "nero"), None),
+    "display.brightness_percent": ("int", 10, 100),
     "display.auto_home_seconds": ("int", 0, 600),
     "display.show_italian_holidays": ("bool", None, None),
 }

@@ -465,6 +465,8 @@ const CONFIG_DEFS = [
   { group: "Aspetto" },
   { key: "display.theme", label: "Sfondo", type: "choice",
     options: [["auto", "Automatico"], ["eink", "E-ink"], ["nero", "Nero"]] },
+  { key: "display.brightness_percent", label: "Luminosità generale (%)",
+    type: "int", step: 10, min: 10, max: 100 },
   { group: "Ora di uscire" },
   { key: "leave_reminder.enabled", label: "Avviso di uscita", type: "bool" },
   { key: "leave_reminder.time", label: "Ora di uscita", type: "time", step: 15 },
@@ -540,6 +542,32 @@ function renderConfig() {
     }
     row.appendChild(group);
     list.appendChild(row);
+    const brightDef = CONFIG_DEFS.find(
+      (d) => d.key === "display.brightness_percent");
+    if (brightDef) {
+      const brow = document.createElement("div"); brow.className = "config-row";
+      const blabel = document.createElement("span");
+      blabel.className = "config-label"; blabel.textContent = brightDef.label;
+      brow.appendChild(blabel);
+      const bvalue = settings[brightDef.key] ?? 100;
+      const minus = document.createElement("button"); minus.type = "button";
+      minus.textContent = "−";
+      minus.setAttribute("aria-label", "Diminuisci luminosità");
+      const val = document.createElement("span"); val.className = "config-value";
+      val.textContent = bvalue;
+      const plus = document.createElement("button"); plus.type = "button";
+      plus.textContent = "+";
+      plus.setAttribute("aria-label", "Aumenta luminosità");
+      const change = (dir) => {
+        const next = Math.min(brightDef.max,
+                              Math.max(brightDef.min, bvalue + dir * brightDef.step));
+        if (next !== bvalue) saveSetting(brightDef.key, next);
+      };
+      minus.addEventListener("click", () => change(-1));
+      plus.addEventListener("click", () => change(1));
+      brow.append(minus, val, plus);
+      list.appendChild(brow);
+    }
   }
   const checksTitle = document.createElement("h2");
   checksTitle.className = "config-group"; checksTitle.textContent = "Verifiche";
@@ -586,7 +614,7 @@ function renderConfig() {
     list.appendChild(row);
   }
   for (const def of CONFIG_DEFS) {
-    if (def.key === "display.theme" || def.group === "Aspetto") continue;
+    if (def.key === "display.theme" || def.key === "display.brightness_percent" || def.group === "Aspetto") continue;
     if (def.group) {
       const h = document.createElement("h2");
       h.className = "config-group"; h.textContent = def.group;
