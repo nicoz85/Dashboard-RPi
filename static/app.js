@@ -320,9 +320,6 @@ $("#calendar-filter").addEventListener("click", (e) => {
 
 function renderTasks(tasks) {
   const open = tasks.filter((t) => !t.done);
-  $("#home-tasks").innerHTML = open.length
-    ? open.slice(0, 3).map((t) => `<li><span class="what">${esc(t.title)}</span></li>`).join("")
-    : `<li class="empty">Tutto fatto.</li>`;
   $("#tasks-count").textContent = open.length
     ? `${open.length} da fare` : "tutto fatto";
   $("#task-list").innerHTML = tasks.length
@@ -1018,3 +1015,22 @@ $("#place-form").addEventListener("submit", async (e) => {
     openPlaceEditor({ which: "from", label: "Partenza (lavoro)" });
   }
 })();
+
+/* Indicatore Online/Offline: controllo backend ogni 30 secondi,
+   piu' reazione immediata agli eventi online/offline del browser. */
+async function refreshNetStatus() {
+  const el = $("#net-status");
+  if (!el) return;
+  try {
+    const data = await (await fetch("/api/online", { cache: "no-store" })).json();
+    el.className = data.online ? "online" : "offline";
+    el.querySelector(".net-label").textContent = data.online ? "Online" : "Offline";
+  } catch {
+    el.className = "offline";
+    el.querySelector(".net-label").textContent = "Offline";
+  }
+}
+refreshNetStatus();
+setInterval(refreshNetStatus, 30000);
+window.addEventListener("online", refreshNetStatus);
+window.addEventListener("offline", refreshNetStatus);

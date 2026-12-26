@@ -25,6 +25,7 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.calendar_data import group_events_by_day
+from app.connectivity import ConnectivityService
 from app.config import (PROJECT_ROOT, apply_settings, editable_settings,
                         load_config, public_config, save_local_config)
 from app.display import DisplayControl
@@ -91,6 +92,7 @@ class Dashboard:
         data_dir = data_dir or Path(os.environ.get("DASHBOARD_DATA_DIR", PROJECT_ROOT / "data"))
         self.tasks = TaskStore(data_dir / "tasks.json")
         self.weather = WeatherService(config)
+        self.connectivity = ConnectivityService()
         self.lake_air = LakeAirService(config)
         self.leave = LeaveService(config)
         self.data_dir = data_dir
@@ -298,6 +300,8 @@ def make_handler(dashboard: Dashboard):
             path = urlparse(self.path).path
             if path == "/api/health":
                 return self.send_json({"ok": True})
+            if path == "/api/online":
+                return self.send_json(dashboard.connectivity.online())
             if path == "/api/settings":
                 return self.send_json({"settings": editable_settings(dashboard.config),
                                        "version": dashboard.version(),

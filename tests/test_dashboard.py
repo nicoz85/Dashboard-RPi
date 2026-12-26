@@ -378,3 +378,15 @@ class HttpSmokeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConnectivityTest(unittest.TestCase):
+    def test_online_offline_and_cache(self):
+        from app.connectivity import ConnectivityService
+        calls = []
+        svc = ConnectivityService(probe=lambda: calls.append(1) or True)
+        self.assertEqual(svc.online(), {"online": True})
+        self.assertEqual(svc.online(), {"online": True})
+        self.assertEqual(len(calls), 1)  # cache: niente martellamento
+        svc2 = ConnectivityService(probe=lambda: (_ for _ in ()).throw(OSError()))
+        self.assertEqual(svc2.online(), {"online": False})

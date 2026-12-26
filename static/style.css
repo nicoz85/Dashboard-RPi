@@ -349,3 +349,10 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
 }
 .place-result-btn:active { background: var(--accent); color: var(--paper); }
 .home-value { font-size: 26px; font-weight: 600; padding: 4px 0 2px; }
+
+/* Indicatore connessione in home, in alto a destra. */
+#net-status { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; }
+#net-status .net-dot { width: 9px; height: 9px; border-radius: 50%;
+  background: var(--muted); display: inline-block; }
+#net-status.online .net-dot { background: var(--accent); }
+#net-status.offline .net-dot { background: #8a3b2e; }
