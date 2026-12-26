@@ -18,7 +18,7 @@ from app.google_integration import google_status, normalize_google_event, normal
 from app.display import DisplayControl
 from app.holidays import easter_sunday, italian_holidays
 from app.leave import LeaveService, is_leave_day, route_message, summarize_point
-from app.server import Dashboard, make_handler
+from app.server import Dashboard, make_handler, rank_places
 from app.tasks import TaskStore
 from app.weather import parse_open_meteo, weather_label
 
@@ -57,6 +57,21 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(values["display.theme"], "eink")
         with self.assertRaises(ValueError):
             apply_settings(config, {"display.theme": "rosso"})
+
+    def test_place_ranking_exact_name_and_italy_first(self):
+        results = [
+            {"name": "Comore", "country": "Comore", "country_code": "KM",
+             "latitude": -11.87, "longitude": 43.87, "population": 850000},
+            {"name": "Como", "admin1": "Lombardia", "country": "Italia",
+             "country_code": "IT", "latitude": 45.8081,
+             "longitude": 9.0852, "population": 83000},
+            {"name": "Como", "country": "Stati Uniti", "country_code": "US",
+             "latitude": 34.0, "longitude": -83.0, "population": 100},
+        ]
+        ranked = rank_places(results, "Como")
+        self.assertEqual(ranked[0]["name"], "Como (Lombardia)")
+        self.assertEqual(ranked[0]["latitude"], 45.8081)
+        self.assertEqual(ranked[-1]["name"], "Comore (Comore)")
 
     def test_public_config_hides_credential_paths(self):
         public = public_config(load_config("/nonexistent/config.json"))

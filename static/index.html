@@ -129,7 +129,7 @@
     <div class="leave-card">
       <div class="leave-kicker">Luogo</div>
       <h1 id="place-title">Cambia luogo</h1>
-      <div class="leave-lines">Scrivi il nome della località, per esempio “Cerro Maggiore” o “Como”. Le coordinate le cerca il Raspberry e restano solo su questo dispositivo.</div>
+      <div class="leave-lines">Scrivi il nome della località, per esempio “Cerro Maggiore” o “Como”, tocca Cerca e poi tocca il risultato giusto. Le coordinate restano solo su questo dispositivo.</div>
       <form id="place-form" autocomplete="off">
         <input id="place-input" type="text" maxlength="80" inputmode="text"
                autocomplete="off" autocapitalize="words"
@@ -137,8 +137,9 @@
         <!-- Tastiera propria: quella di sistema in kiosk non compare
              sempre, e sul pannello non c'e' tastiera fisica. -->
         <div id="place-keyboard" aria-label="Tastiera a schermo"></div>
+        <div id="place-results" hidden></div>
         <div class="leave-actions">
-          <button type="submit" class="primary">Cerca e salva</button>
+          <button type="submit" class="primary" id="place-search">Cerca</button>
           <button type="button" id="place-cancel">Annulla</button>
         </div>
       </form>

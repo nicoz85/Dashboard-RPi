@@ -696,27 +696,32 @@ for (const selector of ["#next-days", "#today-events", "#task-list", "#config-li
   }
 }
 
-/* Cambio luogo: si scrive il nome, il Pi cerca le coordinate. */
+/* Cambio luogo: si scrive il nome, il Pi cerca i candidati e
+   l'utente tocca quello giusto (Como, non Comore). */
 let placeWhich = null;
+function showPlaceKeyboard(show) {
+  $("#place-keyboard").style.display = show ? "" : "none";
+  $("#place-results").hidden = show;
+  $("#place-search").textContent = show ? "Cerca" : "Modifica nome";
+}
 function openPlaceEditor(place) {
   placeWhich = place.which;
   $("#place-title").textContent = place.label;
   $("#place-input").value = places[place.which] || "";
   $("#place-result").textContent = "";
+  $("#place-results").innerHTML = "";
+  showPlaceKeyboard(true);
   $("#place-editor").hidden = false;
   // Niente focus automatico: in kiosk la tastiera di sistema non
   // compare per un focus da codice. Sotto c'e' la tastiera propria.
 }
 $("#place-cancel").addEventListener("click", () => { $("#place-editor").hidden = true; });
-$("#place-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const name = $("#place-input").value.trim();
-  if (!name) return;
-  $("#place-result").textContent = "Cerco…";
+async function savePlace(place) {
+  $("#place-result").textContent = "Salvo…";
   try {
     const res = await fetch("/api/settings/place", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ which: placeWhich, name }),
+      body: JSON.stringify({ which: placeWhich, place }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Salvataggio non riuscito");
@@ -724,6 +729,35 @@ $("#place-form").addEventListener("submit", async (e) => {
     await loadSettings();
     loadState();
     setTimeout(() => { $("#place-editor").hidden = true; }, 900);
+  } catch (err) {
+    $("#place-result").textContent = `✗ ${err.message}`;
+  }
+}
+$("#place-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!$("#place-results").hidden) { showPlaceKeyboard(true); return; }
+  const name = $("#place-input").value.trim();
+  if (!name) return;
+  $("#place-result").textContent = "Cerco…";
+  try {
+    const res = await fetch("/api/settings/place/search", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Ricerca non riuscita");
+    const box = $("#place-results");
+    box.innerHTML = "";
+    for (const candidate of data.candidates) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "place-result-btn";
+      btn.textContent = candidate.name;
+      btn.addEventListener("click", () => savePlace(candidate));
+      box.appendChild(btn);
+    }
+    $("#place-result").textContent = "Tocca il luogo giusto:";
+    showPlaceKeyboard(false);
   } catch (err) {
     $("#place-result").textContent = `✗ ${err.message}`;
   }

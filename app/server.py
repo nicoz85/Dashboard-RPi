@@ -37,6 +37,53 @@ from app.weather import WeatherService
 STATIC_DIR = PROJECT_ROOT / "static"
 
 
+def _normalize_place(text: str) -> str:
+    import unicodedata
+    decomposed = unicodedata.normalize("NFKD", str(text or ""))
+    plain = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return " ".join(plain.casefold().split())
+
+
+def rank_places(results: list, query: str) -> list[dict]:
+    """Ordina i candidati geocoding: nome esatto, Italia, popolazione."""
+    wanted = _normalize_place(query)
+    candidates = []
+    for item in results or []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            latitude = float(item["latitude"])
+            longitude = float(item["longitude"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        name = str(item.get("name") or query)
+        admin1 = str(item.get("admin1") or "")
+        country = str(item.get("country") or "")
+        country_code = str(item.get("country_code") or "")
+        if country_code == "IT" and admin1:
+            label = f"{name} ({admin1})"
+        elif country:
+            label = f"{name} ({country})"
+        elif admin1:
+            label = f"{name} ({admin1})"
+        else:
+            label = name
+        candidates.append({
+            "name": label,
+            "latitude": latitude,
+            "longitude": longitude,
+            "_exact": _normalize_place(name) == wanted,
+            "_italy": country_code == "IT",
+            "_population": item.get("population") or 0,
+        })
+    candidates.sort(key=lambda c: (not c["_exact"], not c["_italy"],
+                                   -c["_population"]))
+    for candidate in candidates:
+        for key in ("_exact", "_italy", "_population"):
+            candidate.pop(key, None)
+    return candidates[:6]
+
+
 class Dashboard:
     def __init__(self, config: dict, data_dir: Path | None = None):
         self.config = config
@@ -110,26 +157,29 @@ class Dashboard:
             payload["summary"] = self.leave.summary(now)
         return payload
 
-    def geocode(self, name: str) -> dict | None:
-        """Nome di luogo -> coordinate, via Open-Meteo (gratis, senza chiave)."""
+    def geocode_candidates(self, name: str) -> list[dict]:
+        """Nome di luogo -> candidati ordinati, via Open-Meteo.
+
+        Con un solo risultato "Como" diventava "Comore": si chiedono
+        piu' candidati e si ordinano con nome esatto e Italia prima,
+        poi per popolazione. La scelta finale la fa l'utente dal touch.
+        """
         import urllib.parse
         import urllib.request
         url = ("https://geocoding-api.open-meteo.com/v1/search?"
                + urllib.parse.urlencode(
-                   {"name": name, "count": 1, "language": "it", "format": "json"}))
+                   {"name": name, "count": 10, "language": "it",
+                    "format": "json"}))
         try:
             with urllib.request.urlopen(url, timeout=8) as response:
                 results = json.load(response).get("results") or []
         except (OSError, ValueError):
-            return None
-        if not results:
-            return None
-        first = results[0]
-        label = first.get("name", name)
-        if first.get("admin1"):
-            label = f"{label} ({first['admin1']})"
-        return {"name": label, "latitude": first["latitude"],
-                "longitude": first["longitude"]}
+            return []
+        return rank_places(results, name)
+
+    def geocode(self, name: str) -> dict | None:
+        candidates = self.geocode_candidates(name)
+        return candidates[0] if candidates else None
 
     def places(self) -> dict:
         leave = self.config.get("leave_reminder", {})
@@ -229,13 +279,37 @@ def make_handler(dashboard: Dashboard):
         def do_POST(self):
             path = urlparse(self.path).path
             try:
+                if path == "/api/settings/place/search":
+                    payload = self.read_json()
+                    name = " ".join(str(payload.get("name", "")).split())[:80]
+                    if not name:
+                        return self.send_json({"error": "Scrivi un nome."}, 400)
+                    candidates = dashboard.geocode_candidates(name)
+                    if not candidates:
+                        return self.send_json({"error":
+                            f"Luogo '{name}' non trovato. Controlla il nome e riprova."}, 404)
+                    return self.send_json({"candidates": candidates})
                 if path == "/api/settings/place":
                     payload = self.read_json()
                     which = payload.get("which")
                     name = " ".join(str(payload.get("name", "")).split())[:80]
-                    if which not in ("from", "to", "weather") or not name:
+                    chosen = payload.get("place")
+                    if which not in ("from", "to", "weather") or (not name and not chosen):
                         return self.send_json({"error": "Luogo non valido."}, 400)
-                    place = dashboard.geocode(name)
+                    if isinstance(chosen, dict):
+                        try:
+                            place = {
+                                "name": " ".join(str(chosen["name"]).split())[:80],
+                                "latitude": float(chosen["latitude"]),
+                                "longitude": float(chosen["longitude"]),
+                            }
+                            if not place["name"] or not (-90 <= place["latitude"] <= 90
+                                                         and -180 <= place["longitude"] <= 180):
+                                raise ValueError
+                        except (KeyError, TypeError, ValueError):
+                            return self.send_json({"error": "Luogo non valido."}, 400)
+                    else:
+                        place = dashboard.geocode(name)
                     if place is None:
                         return self.send_json({"error":
                             f"Luogo '{name}' non trovato. Controlla il nome e riprova."}, 404)

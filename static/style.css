@@ -4,12 +4,14 @@
    un solo accento verde spento. */
 
 :root {
-  --paper: #c8bda5;
-  --paper-soft: #bcb096;
-  --ink: #29261e;
-  --muted: #595343;
-  --line: #968b70;
-  --accent: #375645;
+  /* Grigio neutro tipo carta e-ink: sul pannello TFT i toni caldi
+     diventano giallini e quasi bianchi, quindi niente beige. */
+  --paper: #b4b4ac;
+  --paper-soft: #a3a39a;
+  --ink: #232320;
+  --muted: #4f4f49;
+  --line: #82827a;
+  --accent: #33503f;
   --nav-h: 52px;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "DejaVu Serif", serif;
   --sans: -apple-system, "Segoe UI", Roboto, "DejaVu Sans", Helvetica, Arial, sans-serif;
@@ -332,3 +334,14 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
 /* Scelta sfondo in Config: Automatico / E-ink / Nero */
 .config-choice { display: flex; gap: 6px; }
 .config-choice .toggle { padding: 8px 14px; }
+
+/* Risultati ricerca luogo: si tocca quello giusto */
+#place-results { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+#place-results[hidden] { display: none; }
+.place-result-btn {
+  min-height: 44px; padding: 8px 14px; text-align: left;
+  background: var(--paper-soft); border: 1px solid var(--line);
+  border-radius: 10px; color: var(--ink); font: inherit; font-size: 17px;
+  cursor: pointer; touch-action: manipulation;
+}
+.place-result-btn:active { background: var(--accent); color: var(--paper); }
