@@ -356,3 +356,32 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
   background: var(--muted); display: inline-block; }
 #net-status.online .net-dot { background: var(--accent); }
 #net-status.offline .net-dot { background: #8a3b2e; }
+
+/* Registro aggiornamento in manutenzione/Config */
+.update-log { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.update-log-title { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.update-log pre {
+  margin: 6px 0 0; font-size: 11.5px; line-height: 1.45;
+  white-space: pre-wrap; word-break: break-word; color: var(--muted);
+  max-height: 58px; overflow-y: auto; touch-action: pan-y;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+.update-log pre::-webkit-scrollbar { display: none; }
+.config-update-log pre { max-height: 88px; }
+.config-check-result { white-space: pre-line; }
+#maintenance-result { white-space: pre-line; }
+/* Manutenzione a 800x480: con esito e registro la scheda deve stare
+   tutta nel pannello, pulsanti inclusi, senza sforare sopra/sotto. */
+#maintenance .leave-card { max-height: 100%; overflow-y: auto; scrollbar-width: none; }
+#maintenance .leave-card::-webkit-scrollbar { display: none; }
+#maintenance h1 { font-size: 34px; margin: 4px 0 8px; }
+#maintenance .leave-lines { font-size: 16px; line-height: 1.4; }
+#maintenance .leave-actions { margin-top: 14px; }
+#maintenance .leave-actions button { min-height: 44px; padding: 9px 18px; }
+#maintenance { padding: 18px 28px; }
+#maintenance .leave-card { padding-top: 10px; }
+#maintenance h1 { font-size: 30px; }
+#maintenance .leave-lines { font-size: 15px; line-height: 1.35; }
+#maintenance .update-log { margin-top: 6px; padding-top: 6px; }
+#maintenance .update-log pre { max-height: 42px; }
+#maintenance .leave-actions { margin-top: 10px; gap: 10px; }

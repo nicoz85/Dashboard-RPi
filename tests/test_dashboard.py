@@ -403,3 +403,224 @@ class BackupSanitizeTests(unittest.TestCase):
         self.assertNotIn("SEGRETO", text)
         self.assertNotIn("latitude", text)
         self.assertIn("nero", text)
+
+
+class UpdateMaintenanceTests(unittest.TestCase):
+    """Regressione: aggiornamento dal touch mai muto ne' bloccato."""
+
+    def test_status_file_log_tail_and_stale_detection(self):
+        from app.update_runner import read_status, write_status
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            idle = read_status(data)
+            self.assertEqual(idle["phase"], "idle")
+            self.assertFalse(idle["running"])
+            self.assertEqual(idle["log_tail"], [])
+            write_status(data, "downloading",
+                         "Scarico da GitHub (al massimo 60 secondi).",
+                         started_at=1000.0, now=1005.0)
+            (data / "update.log").write_text(
+                "\n".join(f"riga {i}" for i in range(20)) + "\n")
+            status = read_status(data, now=1010.0)
+            self.assertEqual(status["phase"], "downloading")
+            self.assertEqual(status["label"], "Scarico da GitHub")
+            self.assertTrue(status["running"])
+            self.assertEqual(status["elapsed_seconds"], 10)
+            self.assertEqual(len(status["log_tail"]), 12)
+            self.assertEqual(status["log_tail"][-1], "riga 19")
+            # Silenzio lungo = interrotto dichiarato, con istruzione touch.
+            stale = read_status(data, now=1005.0 + 301)
+            self.assertEqual(stale["phase"], "error")
+            self.assertFalse(stale["running"])
+            self.assertIn("Aggiorna Dashboard", stale["message"])
+            write_status(data, "success", "Aggiornamento riuscito.",
+                         ok=True, started_at=2000.0, now=2030.0)
+            done = read_status(data, now=2100.0)
+            self.assertTrue(done["ok"])
+            self.assertEqual(done["elapsed_seconds"], 30)
+            (data / "update-status.json").write_text("{rotto")
+            broken = read_status(data)
+            self.assertEqual(broken["phase"], "error")
+            self.assertIn("Verifica repository", broken["message"])
+
+    def test_launch_prefers_systemd_run_and_falls_back_detached(self):
+        import subprocess as sp
+        from app.update_runner import build_launch, launch_update, read_status
+        root = Path(__file__).resolve().parent.parent
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            mode, command, env = build_launch(
+                root, data, 8765,
+                which=lambda name: "/usr/bin/systemd-run")
+            self.assertEqual(mode, "systemd-run")
+            self.assertIn("--user", command)
+            self.assertIn("--collect", command)
+            self.assertTrue(any(c.startswith("--unit=dashboard-rpi-update-")
+                                for c in command))
+            self.assertIn("--setenv=DASHBOARD_PORT=8765", command)
+            self.assertEqual(env["DASHBOARD_SERVICE"], "dashboard-rpi")
+            mode, command, _ = build_launch(
+                root, data, 8765, which=lambda name: None)
+            self.assertEqual(mode, "detached")
+            self.assertTrue(command[1].endswith("scripts/update.sh"))
+            # systemd-run presente ma guasto: ripiego distaccato, non resa.
+            popen_calls = []
+            def fake_popen(cmd, **kwargs):
+                popen_calls.append((cmd, kwargs))
+                return object()
+            launched = launch_update(
+                root, data, 8765,
+                which=lambda name: "/usr/bin/systemd-run",
+                run=lambda *a, **k: sp.CompletedProcess(
+                    a[0], 1, stdout="", stderr="sessione non raggiungibile"),
+                popen=fake_popen)
+            self.assertEqual(launched["mode"], "detached")
+            self.assertTrue(popen_calls[0][1]["start_new_session"])
+            self.assertEqual(read_status(data)["phase"], "starting")
+            self.assertIn("systemd-run non riuscito",
+                          (data / "update.log").read_text())
+
+    def test_update_status_endpoint(self):
+        from app.update_runner import write_status
+        config = json.loads(json.dumps(DEFAULT_CONFIG))
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            write_status(data, "error",
+                         "Scarico da GitHub non riuscito: riprova.",
+                         ok=False)
+            (data / "update.log").write_text("prima\nultima riga\n")
+            dashboard = Dashboard(config, data_dir=data)
+            server = ThreadingHTTPServer(("127.0.0.1", 0),
+                                         make_handler(dashboard))
+            thread = threading.Thread(target=server.serve_forever,
+                                      daemon=True)
+            thread.start()
+            try:
+                base = f"http://127.0.0.1:{server.server_address[1]}"
+                with urllib.request.urlopen(base + "/api/update/status") as r:
+                    payload = json.load(r)
+                self.assertEqual(payload["phase"], "error")
+                self.assertFalse(payload["ok"])
+                self.assertEqual(payload["log_tail"][-1], "ultima riga")
+            finally:
+                server.shutdown()
+
+    def test_frontend_and_scripts_show_phases(self):
+        root = Path(__file__).resolve().parent.parent
+        js = (root / "static/app.js").read_text(encoding="utf-8")
+        html = (root / "static/index.html").read_text(encoding="utf-8")
+        update = (root / "scripts/update.sh").read_text(encoding="utf-8")
+        install = (root / "scripts/install.sh").read_text(encoding="utf-8")
+        for label in ("Scarico da GitHub", "Riavvio servizio",
+                      "Aspetto che torni"):
+            self.assertIn(label, js)
+            self.assertIn(label, update)
+        self.assertIn("/api/update/status", js)
+        self.assertIn("UPDATE_TOTAL_SECONDS = 180", js)
+        self.assertNotIn("90000", js)  # vecchia attesa muta di 90 secondi
+        self.assertIn("button.disabled = false", js)
+        self.assertIn("Aggiorna Dashboard", js)
+        self.assertIn("maintenance-update-log", html)
+        self.assertIn("data/update.log", html)
+        self.assertIn('timeout --foreground "$GIT_TIMEOUT" git pull', update)
+        self.assertIn("GIT_TIMEOUT_SECONDS:-60", update)
+        self.assertIn("/api/health", update)
+        self.assertIn("update-status.json", update)
+        self.assertIn("KillMode=process", install)
+
+    def _make_clone(self, tmp):
+        import os
+        import shutil
+        import subprocess as sp
+        root = Path(__file__).resolve().parent.parent
+        origin = Path(tmp) / "origin"
+        (origin / "scripts").mkdir(parents=True)
+        shutil.copy(root / "scripts/update.sh", origin / "scripts/update.sh")
+        (origin / "versione.txt").write_text("uno\n")
+        env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1",
+               "HOME": tmp}
+        def git(cwd, *args):
+            sp.run(["git", "-C", str(cwd), *args], check=True, env=env,
+                   capture_output=True, text=True)
+        sp.run(["git", "init", "-q", "-b", "main", str(origin)],
+               check=True, env=env, capture_output=True)
+        git(origin, "config", "user.email", "test@example.invalid")
+        git(origin, "config", "user.name", "Test")
+        git(origin, "add", ".")
+        git(origin, "commit", "-qm", "uno")
+        clone = Path(tmp) / "clone"
+        sp.run(["git", "clone", "-q", str(origin), str(clone)],
+               check=True, env=env, capture_output=True)
+        git(clone, "config", "user.email", "test@example.invalid")
+        git(clone, "config", "user.name", "Test")
+        (origin / "versione.txt").write_text("due\n")
+        git(origin, "commit", "-qam", "due")
+        head = sp.run(["git", "-C", str(origin), "rev-parse", "--short",
+                       "HEAD"], check=True, env=env, capture_output=True,
+                      text=True).stdout.strip()
+        fakebin = Path(tmp) / "bin"
+        fakebin.mkdir()
+        (fakebin / "systemctl").write_text(
+            "#!/bin/sh\necho \"$@\" >> \"$FAKE_CALLS\"\nexit 0\n")
+        (fakebin / "curl").write_text(
+            "#!/bin/sh\n"
+            "case \"$*\" in\n"
+            "  *api/health*) exit \"${FAKE_HEALTH_RC:-0}\" ;;\n"
+            "  *api/settings*) git rev-parse --short HEAD ;;\n"
+            "esac\nexit 0\n")
+        for name in ("systemctl", "curl"):
+            (fakebin / name).chmod(0o755)
+        run_env = {**env, "PATH": f"{fakebin}:{os.environ['PATH']}",
+                   "FAKE_CALLS": str(Path(tmp) / "calls.txt"),
+                   "DASHBOARD_PORT": "8765",
+                   "DASHBOARD_UPDATE_HEALTH_TIMEOUT_SECONDS": "5",
+                   "DASHBOARD_UPDATE_HEALTH_POLL_SECONDS": "1"}
+        return clone, head, run_env
+
+    def test_update_script_success_health_and_failures(self):
+        import subprocess as sp
+        with tempfile.TemporaryDirectory() as tmp:
+            clone, head, env = self._make_clone(tmp)
+            result = sp.run(["bash", "scripts/update.sh"], cwd=clone,
+                            env=env, capture_output=True, text=True,
+                            timeout=60)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual((clone / "versione.txt").read_text(), "due\n")
+            status = json.loads(
+                (clone / "data/update-status.json").read_text())
+            self.assertEqual(status["phase"], "success")
+            self.assertTrue(status["ok"])
+            self.assertEqual(status["version_after"], head)
+            log = (clone / "data/update.log").read_text()
+            for label in ("Scarico da GitHub", "Riavvio servizio",
+                          "Aspetto che torni", "Aggiornamento riuscito"):
+                self.assertIn(label, log)
+            self.assertIn("restart dashboard-rpi.service",
+                          Path(env["FAKE_CALLS"]).read_text())
+            # Servizio che non torna: errore chiaro, non attesa muta.
+            env2 = {**env, "FAKE_HEALTH_RC": "1",
+                    "DASHBOARD_UPDATE_HEALTH_TIMEOUT_SECONDS": "2"}
+            result = sp.run(["bash", "scripts/update.sh"], cwd=clone,
+                            env=env2, capture_output=True, text=True,
+                            timeout=60)
+            self.assertEqual(result.returncode, 1)
+            status = json.loads(
+                (clone / "data/update-status.json").read_text())
+            self.assertEqual(status["phase"], "error")
+            self.assertIn("non e' tornata entro 2 secondi",
+                          status["message"])
+            self.assertIn("Dashboard", status["message"])
+            # GitHub muto: il timeout dello scarico diventa un esito.
+            fakebin = Path(tmp) / "bin"
+            (fakebin / "timeout").write_text(
+                "#!/bin/sh\ncase \"$*\" in *git*) exit 124;; esac\n"
+                "exec /usr/bin/timeout \"$@\"\n")
+            (fakebin / "timeout").chmod(0o755)
+            result = sp.run(["bash", "scripts/update.sh"], cwd=clone,
+                            env=env, capture_output=True, text=True,
+                            timeout=60)
+            self.assertEqual(result.returncode, 1)
+            status = json.loads(
+                (clone / "data/update-status.json").read_text())
+            self.assertIn("non ha risposto entro 60 secondi",
+                          status["message"])

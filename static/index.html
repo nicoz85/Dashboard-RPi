@@ -126,6 +126,10 @@
       <div class="leave-lines">Torni al desktop del Raspberry. La dashboard si riaprirà da sola al prossimo riavvio, oppure con lo script kiosk dal terminale.</div>
       <div class="leave-lines" id="maintenance-version">Versione in esecuzione: …</div>
       <div class="leave-lines" id="maintenance-result"></div>
+      <div id="maintenance-update-log" class="update-log" hidden>
+        <div class="update-log-title">Ultime righe del registro (data/update.log)</div>
+        <pre id="maintenance-update-log-lines"></pre>
+      </div>
       <div class="leave-actions">
         <button type="button" id="maintenance-check">Verifica repository</button>
         <button type="button" id="maintenance-update" class="primary" hidden>Aggiorna e riavvia</button>

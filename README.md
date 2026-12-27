@@ -68,10 +68,26 @@ Consiglio pratico: in `sudo raspi-config` → *Display Options* disattiva lo spe
 
 ## Aggiornare
 
-Quando il progetto su GitHub cambia, sul Pi basta un comando:
+Dal touch, senza tastiera: **••• → Verifica repository → Aggiorna e
+riavvia** (oppure Config → Verifiche → Aggiornamenti dashboard →
+Aggiorna ora). Le fasi Scarico da GitHub / Riavvio servizio / Aspetto
+che torni, i secondi trascorsi, l'esito e le ultime righe di
+`data/update.log` si vedono a schermo, senza attesa muta: scarico con
+timeout di 60 secondi, attesa totale 180 secondi, pulsante che si
+riabilita in caso di errore. Lo script gira fuori dal servizio
+(`systemd-run --user` o processo distaccato), così il riavvio non può
+ucciderlo, e il successo è dichiarato solo quando `/api/health`
+risponde con la nuova versione. Fase ed esito stanno anche in
+`data/update-status.json`.
+
+Prima installazione di questa correzione: se sul Pi gira il codice
+precedente, aggiorna una volta dal desktop con **Aggiorna Dashboard**;
+dal successivo in poi tutto dai tre puntini.
+
+In alternativa, da terminale:
 
 ```bash
-~/Dashboard-RPi/scripts/update.sh
+bash scripts/update.sh
 ```
 
 Scarica l'ultima versione (`git pull --ff-only`, quindi senza mai forzare o perdere modifiche) e riavvia il servizio. Configurazione e attività locali non vengono toccate: sono escluse da Git.
@@ -106,7 +122,7 @@ Non ancora collegati. La predisposizione è pronta: permessi minimi (calendario 
 - **La pagina non si carica:** verifica `curl http://127.0.0.1:8765/api/health` sul Pi; se non risponde, guarda `journalctl --user -u dashboard-rpi -n 50`.
 - **Meteo non disponibile:** manca la rete o Open-Meteo non risponde; la dashboard continua a funzionare e riprova da sola. Se c'è un dato precedente lo mostra come "non aggiornato".
 - **Ora sbagliata:** imposta fuso e ora del Pi con `sudo raspi-config` → *Localisation Options*; la dashboard usa comunque il fuso in `config.json` per la visualizzazione.
-- **Aggiornamento bloccato:** se `update.sh` segnala modifiche locali, non forzare: è la protezione che evita di perdere qualcosa. Chiedi aiuto prima di usare comandi distruttivi.
+- **Aggiornamento bloccato o esito incerto:** apri i tre puntini: esito dell'ultimo aggiornamento e ultime righe del registro (`data/update.log`) sono lì, anche dopo un aggiornamento dal desktop. Se `update.sh` segnala modifiche locali, non forzare: è la protezione che evita di perdere qualcosa. Chiedi aiuto prima di usare comandi distruttivi.
 
 ## Privacy e sicurezza
 

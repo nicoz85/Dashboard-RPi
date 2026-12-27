@@ -36,6 +36,9 @@ After=network-online.target
 WorkingDirectory=$PROJECT_DIR
 ExecStart=/usr/bin/python3 $PROJECT_DIR/app/server.py
 Restart=on-failure
+# Solo il processo principale: un aggiornamento avviato dal touch
+# (systemd-run o distaccato) non deve morire col riavvio del servizio.
+KillMode=process
 RestartSec=3
 
 [Install]

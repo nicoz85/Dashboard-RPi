@@ -17,6 +17,162 @@ let lastCalendar = null;
 let calendarFilter = "all";
 try { calendarFilter = localStorage.getItem("dashboard-calendar-filter") || "all"; } catch {}
 
+/* ---------- Aggiornamento dal touch: fasi visibili, niente attesa muta ----------
+   Lo script scrive fase ed esito in data/update-status.json; qui li
+   leggiamo da /api/update/status ogni secondo e mostriamo i secondi
+   trascorsi. Attesa totale 180 secondi: scaduta, il pulsante torna
+   attivo e l'istruzione dice esattamente cosa toccare. */
+const UPDATE_TOTAL_SECONDS = 180;
+const UPDATE_PHASE_LABELS = {
+  starting: "Preparo l'aggiornamento",
+  downloading: "Scarico da GitHub",
+  restarting: "Riavvio servizio",
+  waiting: "Aspetto che torni",
+  success: "Aggiornamento riuscito",
+  error: "Aggiornamento non riuscito",
+  idle: "Nessun aggiornamento in corso",
+};
+let updatePolling = false;
+const sleepMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function secondsText(n) { return n === 1 ? "1 secondo" : n + " secondi"; }
+function renderUpdateLog(logEl, lines) {
+  if (!logEl) return;
+  const pre = logEl.querySelector("pre");
+  if (!lines || !lines.length) { logEl.hidden = true; return; }
+  if (pre) pre.textContent = lines.join("\n");
+  logEl.hidden = false;
+  // Ultime righe subito visibili, le precedenti scorrono col dito.
+  if (pre) requestAnimationFrame(() => { pre.scrollTop = pre.scrollHeight; });
+}
+function updatePhaseText(status, elapsed, unreachable) {
+  const label = (status && (status.label || UPDATE_PHASE_LABELS[status.phase]))
+    || UPDATE_PHASE_LABELS.starting;
+  let detail = (status && status.message) || "";
+  if (detail.startsWith(label)) {
+    detail = detail.slice(label.length).replace(/^[\s:.\u2014-]+/, "");
+    if (detail) detail = detail.charAt(0).toUpperCase() + detail.slice(1);
+  }
+  let text = label + " \u00b7 " + secondsText(elapsed);
+  if (unreachable) {
+    text += " \u2014 la dashboard non risponde: \u00e8 normale durante il "
+      + "riavvio, continuo a controllare.";
+  } else if (detail) {
+    text += " \u2014 " + detail;
+  }
+  return text;
+}
+async function fetchUpdateStatus() {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 2500);
+  try {
+    const res = await fetch("/api/update/status",
+      { cache: "no-store", signal: ctrl.signal });
+    if (!res.ok) throw new Error("stato non disponibile");
+    return await res.json();
+  } finally { clearTimeout(timer); }
+}
+async function pollDashboardUpdate({ button, result, logEl }) {
+  const startedAt = Date.now();
+  let lastStatus = null;
+  while (true) {
+    const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+    if (elapsed >= UPDATE_TOTAL_SECONDS) break;
+    let unreachable = false;
+    try {
+      lastStatus = await fetchUpdateStatus();
+    } catch { unreachable = true; }
+    const nowElapsed = Math.floor((Date.now() - startedAt) / 1000);
+    if (lastStatus) renderUpdateLog(logEl, lastStatus.log_tail);
+    if (!unreachable && lastStatus && lastStatus.phase === "success") {
+      result.textContent = "\u2713 " + lastStatus.message
+        + " Ricarico la pagina tra 4 secondi per mostrare la nuova versione.";
+      await sleepMs(4000);
+      location.reload();
+      return;
+    }
+    if (!unreachable && lastStatus && lastStatus.phase === "error") {
+      result.textContent = "\u2717 " + lastStatus.message
+        + "\nIl pulsante di aggiornamento \u00e8 di nuovo attivo: puoi "
+        + "riprovare da qui, oppure uscire al desktop e toccare "
+        + "\u00abAggiorna Dashboard\u00bb.";
+      button.disabled = false;
+      return;
+    }
+    result.textContent = updatePhaseText(
+      unreachable && lastStatus && lastStatus.phase !== "waiting"
+        ? { phase: "waiting", label: UPDATE_PHASE_LABELS.waiting }
+        : lastStatus,
+      nowElapsed, unreachable);
+    await sleepMs(1000);
+  }
+  // Scadenza: mai pulsante bloccato in silenzio.
+  try {
+    lastStatus = await fetchUpdateStatus();
+    renderUpdateLog(logEl, lastStatus.log_tail);
+  } catch { /* dashboard ancora gi\u00f9: vale l'istruzione qui sotto */ }
+  const lastPhase = lastStatus
+    ? (lastStatus.label || UPDATE_PHASE_LABELS[lastStatus.phase] || "sconosciuta")
+    : "sconosciuta";
+  result.textContent = "\u2717 Sono passati " + UPDATE_TOTAL_SECONDS
+    + " secondi e non ho ancora un esito (ultima fase vista: " + lastPhase
+    + "). Il pulsante \u00e8 di nuovo attivo: tocca di nuovo la verifica "
+    + "degli aggiornamenti; se dice che la dashboard \u00e8 aggiornata, "
+    + "chiudi e riapri Dashboard dal desktop, se segnala ancora "
+    + "l'aggiornamento riprova da qui. Se la dashboard non risponde "
+    + "pi\u00f9, esci al desktop e tocca \u00abAggiorna Dashboard\u00bb; "
+    + "se anche cos\u00ec non torna, riavvia il Raspberry.";
+  button.disabled = false;
+}
+async function startDashboardUpdate({ button, result, logEl }) {
+  if (updatePolling) return;
+  updatePolling = true;
+  button.disabled = true;
+  const startedAt = Date.now();
+  result.textContent = updatePhaseText(
+    { phase: "starting", message: "Avvio lo scarico da GitHub." }, 0, false);
+  const ticker = setInterval(() => {
+    result.textContent = updatePhaseText(
+      { phase: "starting", message: "Avvio lo scarico da GitHub." },
+      Math.floor((Date.now() - startedAt) / 1000), false);
+  }, 1000);
+  try {
+    const data = await (await fetch("/api/update/run",
+      { method: "POST" })).json();
+    clearInterval(ticker);
+    if (data.status) renderUpdateLog(logEl, data.status.log_tail);
+    if (!data.ok) throw new Error(data.message || "Aggiornamento non avviato.");
+    await pollDashboardUpdate({ button, result, logEl });
+  } catch (err) {
+    clearInterval(ticker);
+    result.textContent = "\u2717 " + err.message
+      + "\nIl pulsante \u00e8 di nuovo attivo: puoi riprovare, oppure "
+      + "uscire al desktop e toccare \u00abAggiorna Dashboard\u00bb.";
+    button.disabled = false;
+  } finally { updatePolling = false; }
+}
+async function showLastUpdateStatus(result, logEl, button) {
+  try {
+    const status = await fetchUpdateStatus();
+    renderUpdateLog(logEl, status.log_tail);
+    if (!status || status.phase === "idle") return status;
+    if (status.running) {
+      if (!updatePolling && button) {
+        updatePolling = true;
+        button.disabled = true;
+        pollDashboardUpdate({ button, result, logEl })
+          .finally(() => { updatePolling = false; });
+      }
+      return status;
+    }
+    const mark = status.phase === "success" ? "\u2713 " : "\u2717 ";
+    const when = status.elapsed_seconds != null
+      ? " (durata " + secondsText(status.elapsed_seconds) + ")" : "";
+    result.textContent = mark + status.message + when;
+    return status;
+  } catch { return null; }
+}
+
+
 /* ---------------- Navigazione ---------------- */
 function goTo(next, { fromUser = true } = {}) {
   page = Math.min(3, Math.max(0, next));
@@ -34,6 +190,12 @@ $("#maintenance-open").addEventListener("click", async () => {
     const d = await (await fetch("/api/settings", { cache: "no-store" })).json();
     $("#maintenance-version").textContent = "Versione in esecuzione: commit " + (d.version || "sconosciuta");
   } catch { $("#maintenance-version").textContent = "Versione in esecuzione: non leggibile"; }
+  // Ultimo esito e registro sempre visibili dal touch; se un
+  // aggiornamento e' in corso, riprendo a seguirne le fasi.
+  if (!updatePolling) {
+    showLastUpdateStatus($("#maintenance-result"),
+      $("#maintenance-update-log"), $("#maintenance-update"));
+  }
 });
 $("#maintenance-check").addEventListener("click", async () => {
   const btn = $("#maintenance-check"), res = $("#maintenance-result");
@@ -46,25 +208,9 @@ $("#maintenance-check").addEventListener("click", async () => {
   } catch { res.textContent = "✗ Verifica non riuscita: dashboard non raggiungibile."; }
   btn.disabled = false; btn.textContent = "Verifica repository";
 });
-$("#maintenance-update").addEventListener("click", async () => {
-  const btn = $("#maintenance-update"), res = $("#maintenance-result");
-  btn.disabled = true; res.textContent = "Avvio aggiornamento e riavvio…";
-  const oldVersion = $("#maintenance-version").textContent;
-  try {
-    const data = await (await fetch("/api/update/run", { method: "POST" })).json();
-    if (!data.ok) throw new Error(data.message || "Non avviato");
-    res.textContent = "✓ " + data.message;
-    const deadline = Date.now() + 90000;
-    const poll = async () => {
-      try {
-        const d = await (await fetch("/api/settings", { cache: "no-store" })).json();
-        if (d.version && !oldVersion.includes(d.version.split(" · ")[0])) { location.reload(); return; }
-      } catch { /* servizio in riavvio */ }
-      if (Date.now() < deadline) setTimeout(poll, 2000);
-      else res.textContent = "Aggiornamento in corso da un po': se la dashboard non si ricarica, esci al desktop e riaprila.";
-    };
-    setTimeout(poll, 3000);
-  } catch (err) { res.textContent = "✗ " + err.message; btn.disabled = false; }
+$("#maintenance-update").addEventListener("click", () => {
+  startDashboardUpdate({ button: $("#maintenance-update"),
+    result: $("#maintenance-result"), logEl: $("#maintenance-update-log") });
 });
 $("#maintenance-cancel").addEventListener("click", () => { $("#maintenance").hidden = true; });
 $("#maintenance-exit").addEventListener("click", async () => {
@@ -735,37 +881,13 @@ function renderConfig() {
     actionBtn.className = "toggle on";
     actionBtn.textContent = "Aggiorna ora";
     actionBtn.hidden = true;
-    actionBtn.addEventListener("click", async () => {
-      actionBtn.disabled = true;
-      result.textContent = "Avvio aggiornamento…";
-      const oldVersion = $("#config-status").textContent;
-      try {
-        const res = await fetch("/api/update/run", { method: "POST" });
-        const data = await res.json();
-        if (!data.ok) throw new Error(data.message || "Non avviato");
-        result.textContent = "✓ " + data.message;
-        // Il servizio si riavvia: aspetto che torni con versione nuova
-        // e ricarico la pagina, senza chiudere la dashboard.
-        const deadline = Date.now() + 90000;
-        const poll = async () => {
-          try {
-            const r = await fetch("/api/settings", { cache: "no-store" });
-            const d = await r.json();
-            if (d.version && !oldVersion.includes(d.version.split(" · ")[0])) {
-              location.reload();
-              return;
-            }
-          } catch { /* servizio in riavvio */ }
-          if (Date.now() < deadline) setTimeout(poll, 2000);
-          else result.textContent =
-            "Aggiornamento in corso da un po': se la dashboard non si " +
-            "ricarica, esci con ••• e riaprila dal desktop.";
-        };
-        setTimeout(poll, 3000);
-      } catch (err) {
-        result.textContent = `✗ ${err.message}`;
-        actionBtn.disabled = false;
-      }
+    const updateLog = document.createElement("div");
+    updateLog.className = "update-log config-update-log";
+    updateLog.hidden = true;
+    updateLog.innerHTML = '<div class="update-log-title">'
+      + 'Ultime righe del registro (data/update.log)</div><pre></pre>';
+    actionBtn.addEventListener("click", () => {
+      startDashboardUpdate({ button: actionBtn, result, logEl: updateLog });
     });
     btn.addEventListener("click", async () => {
       btn.textContent = "Verifico…"; result.textContent = "";
@@ -774,8 +896,13 @@ function renderConfig() {
         const res = await fetch(check.path, { method: "POST" });
         const data = await res.json();
         result.textContent = (data.ok ? "✓ " : "✗ ") + data.message;
-        if (check.path === "/api/check/update" && data.available) {
-          actionBtn.hidden = false;
+        if (check.path === "/api/check/update") {
+          if (data.available) actionBtn.hidden = false;
+          // Registro dell'ultimo aggiornamento anche in Config.
+          try {
+            const st = await fetchUpdateStatus();
+            renderUpdateLog(updateLog, st.log_tail);
+          } catch { /* il messaggio di verifica resta quello valido */ }
         }
       } catch {
         result.textContent = "✗ Verifica non riuscita: dashboard non raggiungibile.";
@@ -783,7 +910,7 @@ function renderConfig() {
       btn.textContent = "Verifica";
     });
     row.appendChild(btn);
-    list.append(row, result, actionBtn);
+    list.append(row, result, actionBtn, updateLog);
   }
   const placesTitle = document.createElement("h2");
   placesTitle.className = "config-group"; placesTitle.textContent = "Luoghi";

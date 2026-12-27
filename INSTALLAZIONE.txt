@@ -372,14 +372,62 @@ toccare i tre puntini nella barra in basso e poi "Esci al desktop"
 AGGIORNARE LA DASHBOARD
 -----------------------
 
-Quando il progetto su GitHub viene aggiornato, sul Raspberry Pi basta
-eseguire questo unico comando:
+Modo normale, tutto dal touch senza tastiera. Attenzione al primo
+passaggio a questa versione: se sul Raspberry gira ancora il codice
+precedente, questo aggiornamento va installato una volta dal desktop
+con il collegamento "Aggiorna Dashboard"; dal successivo in poi tutto
+dai tre puntini, senza uscire.
 
-    ~/Dashboard-RPi/scripts/update.sh
+1. Tocca i tre puntini in basso a destra (manutenzione).
+2. Tocca "Verifica repository": se c'e' un aggiornamento compare il
+   pulsante "Aggiorna e riavvia".
+3. Toccalo e resta su questa pagina. Vedrai le fasi con i secondi
+   trascorsi, una dopo l'altra:
 
-Lo script scarica l'ultima versione e riavvia il servizio. Se la
-grafica a schermo non si aggiorna subito, riavviare il Raspberry Pi
-oppure uscire dal tutto schermo dai tre puntini in basso e rilanciare kiosk.sh.
+     Scarico da GitHub
+     Riavvio servizio
+     Aspetto che torni
+     Aggiornamento riuscito (oppure l'errore, in parole semplici)
+
+   Mentre il servizio si riavvia la dashboard puo' non rispondere per
+   qualche secondo: e' normale, la pagina lo dice e continua a
+   controllare da sola. A esito riuscito la pagina si ricarica da sola
+   dopo pochi secondi con la nuova versione; la versione in esecuzione
+   si legge sempre in alto nella manutenzione.
+   Lo stesso aggiornamento si puo' lanciare anche da Config, Verifiche,
+   Aggiornamenti dashboard, "Aggiorna ora", con le stesse fasi.
+
+Tempi massimi, cosi' niente resta bloccato in silenzio:
+
+- lo scarico da GitHub viene interrotto dopo 60 secondi se GitHub non
+  risponde, con un messaggio che dice di controllare la connessione;
+- la pagina aspetta al massimo 180 secondi in tutto: scaduti, il
+  pulsante torna attivo e il messaggio dice esattamente cosa toccare
+  (di nuovo la verifica, oppure uscire al desktop e toccare
+  "Aggiorna Dashboard", oppure riavviare il Raspberry).
+
+Registro visibile dal touch: nella manutenzione, sotto l'esito, ci sono
+le ultime righe del registro dell'ultimo aggiornamento
+(data/update.log). Restano li' anche dopo un aggiornamento fatto dal
+desktop, cosi' si puo' leggere cosa e' successo senza terminale. La fase
+e l'esito sono anche nel file data/update-status.json.
+
+Lo script di aggiornamento gira fuori dal servizio dashboard-rpi
+(unita' transitoria systemd-run --user, oppure processo distaccato se
+systemd-run non e' disponibile): il riavvio del servizio non puo'
+ucciderlo a meta'. Il successo viene dichiarato solo dopo che la
+dashboard risponde di nuovo al controllo /api/health con la nuova
+versione in esecuzione.
+
+Alternative, se dalla dashboard non si riesce:
+
+- collegamento "Aggiorna Dashboard" sul desktop (solo touch):
+  scarica, riavvia il servizio e riapre la dashboard; in caso di errore
+  mostra una finestra chiudibile col tocco e lascia esito e registro
+  nella manutenzione;
+- da terminale, l'unico comando:
+
+    bash scripts/update.sh
 
 La configurazione locale (config.json) e le attivita' salvate sul
 Raspberry Pi non vengono cancellate durante l'aggiornamento. Le nuove
