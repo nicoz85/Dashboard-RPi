@@ -15,6 +15,7 @@
   --muted: #3c3c37;
   --line: #62625a;
   --accent: #2a4433;
+  --error: #8a3b2e;
   --nav-h: 52px;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "DejaVu Serif", serif;
   --sans: -apple-system, "Segoe UI", Roboto, "DejaVu Sans", Helvetica, Arial, sans-serif;
@@ -27,6 +28,7 @@ body.night {
   --muted: #8f8978;
   --line: #37342b;
   --accent: #7fa390;
+  --error: #d08a7a;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -385,3 +387,80 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
 #maintenance .update-log { margin-top: 6px; padding-top: 6px; }
 #maintenance .update-log pre { max-height: 42px; }
 #maintenance .leave-actions { margin-top: 10px; gap: 10px; }
+
+/* ---------- Avviso generale "Dashboard non risponde" ---------- */
+/* Schermata intera sopra le pagine ma sopra la barra di navigazione
+   (bottom: var(--nav-h)): Config e i tre puntini restano toccabili
+   anche in errore. Stesso grigio carta / nero esistente, un solo
+   accento mattone per distinguere l'errore dal resto. */
+#dashboard-error {
+  position: fixed; left: 0; right: 0; top: 0; bottom: var(--nav-h);
+  z-index: 45; background: var(--paper); color: var(--ink);
+  display: flex; align-items: center; justify-content: center;
+  padding: 18px 38px; text-align: center;
+}
+#dashboard-error[hidden] { display: none; }
+.dashboard-error-card {
+  width: min(640px, 100%);
+  border-top: 3px solid var(--error); padding-top: 14px;
+}
+.dashboard-error-art { width: 104px; height: 104px; }
+.dashboard-error-screen {
+  fill: none; stroke: var(--ink); stroke-width: 3.5;
+}
+.dashboard-error-cross {
+  fill: none; stroke: var(--error); stroke-width: 6;
+  stroke-linecap: round;
+}
+.dashboard-error-stand {
+  fill: none; stroke: var(--ink); stroke-width: 3.5;
+  stroke-linecap: round;
+}
+#dashboard-error-title { font-size: 44px; margin: 8px 0 10px; }
+#dashboard-error-subtitle { font-size: 20px; line-height: 1.45; }
+.dashboard-error-actions {
+  display: flex; flex-wrap: wrap; gap: 12px; justify-content: center;
+  margin-top: 22px;
+}
+.dashboard-error-actions button {
+  background: transparent; border: 1px solid var(--line);
+  border-radius: 999px; color: var(--ink); font: inherit;
+  font-size: 16px; padding: 12px 24px; min-height: 52px; cursor: pointer;
+}
+.dashboard-error-actions button.primary {
+  background: var(--ink); border-color: var(--ink); color: var(--paper);
+  font-weight: 600;
+}
+.dashboard-error-actions button:disabled { opacity: .45; cursor: default; }
+.dashboard-error-hint {
+  margin-top: 16px; font-size: 14px; color: var(--muted);
+}
+/* Dati precedenti a schermo: solo una striscia in alto, le pagine
+   sotto restano leggibili e toccabili. */
+#dashboard-error-banner {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 45;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 14px; min-height: 48px; padding: 5px 12px 5px 18px;
+  background: var(--paper-soft); color: var(--ink);
+  border-bottom: 2px solid var(--error); font-size: 15px;
+}
+#dashboard-error-banner[hidden] { display: none; }
+/* Col banner a vista le pagine scendono della sua altezza: nessuna
+   intestazione resta coperta. */
+body.dashboard-banner-visible #viewport { padding-top: 48px; }
+#dashboard-error-banner strong { color: var(--error); }
+#dashboard-error-banner button {
+  flex: none; background: transparent; border: 1px solid var(--line);
+  border-radius: 999px; color: var(--ink); font: inherit;
+  font-size: 14px; padding: 8px 18px; min-height: 38px; cursor: pointer;
+}
+#dashboard-error-banner button:disabled { opacity: .45; cursor: default; }
+/* Config irraggiungibile: messaggio e riprova dal touch, niente
+   "Caricamento..." infinito. */
+.config-retry-btn {
+  margin-top: 12px; background: transparent;
+  border: 1.5px solid var(--muted); border-radius: 999px;
+  color: var(--ink); font: inherit; font-size: 15px;
+  padding: 10px 22px; min-height: 48px; cursor: pointer;
+}
+body.dashboard-banner-visible .page { padding-top: 12px; }

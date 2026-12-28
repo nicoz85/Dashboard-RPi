@@ -12,6 +12,17 @@ if (location.hash === "#tasks") page = 2;
 let config = null;
 let autoHomeTimer = null;
 let lastCalendar = null;
+/* Avviso generale "Dashboard non risponde": se /api/state fallisce
+   prima che un dato sia mai arrivato va la schermata intera, se a
+   schermo ci sono dati precedenti resta solo il banner discreto.
+   In errore si riprova da soli ogni 15 secondi (il giro normale
+   resta ogni 5 minuti), oppure subito col pulsante Riprova ora. */
+const DASHBOARD_RETRY_SECONDS = 15;
+let hasLoadedState = false;
+let dashboardError = false;
+let dashboardErrorDismissed = location.hash === "#config";
+let dashboardRetryTimer = null;
+let loadStateInFlight = false;
 /* Filtro calendario: "all" oppure l'ID di un solo calendario.
    La scelta resta salvata sul dispositivo (PC o Raspberry). */
 let calendarFilter = "all";
@@ -214,8 +225,17 @@ $("#maintenance-update").addEventListener("click", () => {
 });
 $("#maintenance-cancel").addEventListener("click", () => { $("#maintenance").hidden = true; });
 $("#maintenance-exit").addEventListener("click", async () => {
-  $("#maintenance-exit").textContent = "Esco…";
-  try { await fetch("/api/kiosk/exit", { method: "POST" }); } catch {}
+  const btn = $("#maintenance-exit");
+  btn.disabled = true; btn.textContent = "Esco…";
+  try {
+    const res = await fetch("/api/kiosk/exit", { method: "POST" });
+    if (!res.ok) throw new Error("uscita non riuscita");
+  } catch {
+    btn.disabled = false; btn.textContent = "Esci al desktop";
+    $("#maintenance-result").textContent =
+      "✗ Uscita non riuscita: il programma sul Raspberry non " +
+      "risponde. Riprova tra poco; se resta così, riavvia il Raspberry.";
+  }
 });
 window.addEventListener("hashchange", () => {
   const idx = HASHES.indexOf(location.hash);
@@ -259,7 +279,7 @@ let autoSlideTimer = null;
 function autoSlideBlocked() {
   const configPage = HASHES.indexOf("#config");
   if (page === configPage) return true;
-  for (const sel of ["#maintenance", "#leave-popup", "#sleep-overlay", "#place-editor"]) {
+  for (const sel of ["#maintenance", "#leave-popup", "#sleep-overlay", "#place-editor", "#dashboard-error"]) {
     const el = $(sel);
     if (el && !el.hidden) return true;
   }
@@ -479,9 +499,75 @@ function renderTasks(tasks) {
 }
 
 /* ---------------- Dati ---------------- */
+function setDashboardRetryBusy(busy) {
+  for (const sel of ["#dashboard-error-retry",
+                     "#dashboard-error-banner-retry"]) {
+    const btn = $(sel);
+    if (!btn) continue;
+    btn.disabled = busy;
+    btn.textContent = busy ? "Riprovo…" : "Riprova ora";
+  }
+}
+function scheduleDashboardRetry() {
+  clearTimeout(dashboardRetryTimer);
+  dashboardRetryTimer = setTimeout(
+    () => { loadState(); }, DASHBOARD_RETRY_SECONDS * 1000);
+}
+function showDashboardError() {
+  dashboardError = true;
+  const screen = $("#dashboard-error");
+  const banner = $("#dashboard-error-banner");
+  if (!hasLoadedState && !dashboardErrorDismissed) {
+    screen.hidden = false; banner.hidden = true;
+  } else {
+    // Dati precedenti (o Config aperta dall'utente): banner discreto,
+    // le pagine sotto restano leggibili e toccabili.
+    screen.hidden = true; banner.hidden = false;
+  }
+  document.body.classList.toggle(
+    "dashboard-banner-visible", !banner.hidden);
+  scheduleDashboardRetry();
+}
+function clearDashboardError() {
+  dashboardError = false;
+  dashboardErrorDismissed = false;
+  clearTimeout(dashboardRetryTimer);
+  $("#dashboard-error").hidden = true;
+  $("#dashboard-error-banner").hidden = true;
+  document.body.classList.remove("dashboard-banner-visible");
+}
+function dismissDashboardErrorScreen() {
+  if (!dashboardError || hasLoadedState) return;
+  dashboardErrorDismissed = true;
+  $("#dashboard-error").hidden = true;
+  $("#dashboard-error-banner").hidden = false;
+  document.body.classList.add("dashboard-banner-visible");
+}
+$("#dashboard-error-retry").addEventListener("click", () => loadState());
+$("#dashboard-error-banner-retry").addEventListener(
+  "click", () => loadState());
+$("#dashboard-error-config").addEventListener("click", () => {
+  dismissDashboardErrorScreen();
+  goTo(HASHES.indexOf("#config"));
+  // Config non deve restare bloccata da /api/state: le impostazioni
+  // si ricaricano per conto loro.
+  loadSettings();
+});
+$("#dashboard-error-maintenance").addEventListener("click", () => {
+  const maint = $("#maintenance-open");
+  if (maint) maint.click();
+  else $("#maintenance").hidden = false;
+});
+
 async function loadState() {
+  if (loadStateInFlight) return false;
+  loadStateInFlight = true;
+  if (dashboardError) setDashboardRetryBusy(true);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
   try {
-    const response = await fetch("/api/state", { cache: "no-store" });
+    const response = await fetch("/api/state",
+      { cache: "no-store", signal: ctrl.signal });
     if (!response.ok) throw new Error(response.status);
     const state = await response.json();
     config = state.config;
@@ -499,7 +585,16 @@ async function loadState() {
     scheduleAutoSlide();
     checkLeave();
     checkSleep();
+    hasLoadedState = true;
+    clearDashboardError();
+    return true;
   } catch {
+    showDashboardError();
+    return false;
+  } finally {
+    clearTimeout(timer);
+    loadStateInFlight = false;
+    setDashboardRetryBusy(false);
   }
 }
 loadState();
@@ -719,6 +814,7 @@ const CONFIG_DEFS = [
   { key: "display.show_italian_holidays", label: "Festività italiane in calendario", type: "bool" },
 ];
 let settings = null;
+let settingsLoadFailed = false;
 let places = {};
 
 function shiftTime(value, deltaMinutes) {
@@ -747,7 +843,22 @@ async function saveSetting(key, value) {
 
 function renderConfig() {
   const list = $("#config-list");
-  if (!settings) { list.innerHTML = '<p class="empty">Caricamento…</p>'; return; }
+  if (!settings) {
+    if (settingsLoadFailed) {
+      list.innerHTML =
+        '<p class="empty">Config non raggiungibile ora: il programma ' +
+        'sul Raspberry non risponde. Riprovo tra poco, oppure tocca ' +
+        'Riprova ora.</p>' +
+        '<button type="button" id="config-retry-settings" ' +
+        'class="config-retry-btn">Riprova ora</button>';
+      $("#config-retry-settings").addEventListener("click", () => {
+        loadSettings(); loadState();
+      });
+    } else {
+      list.innerHTML = '<p class="empty">Caricamento…</p>';
+    }
+    return;
+  }
   list.innerHTML = "";
   const themeDef = CONFIG_DEFS.find((d) => d.key === "display.theme");
   if (themeDef) {
@@ -982,14 +1093,16 @@ function renderConfig() {
 
 async function loadSettings() {
   try {
-    const res = await fetch("/api/settings");
+    const res = await fetch("/api/settings", { cache: "no-store" });
+    if (!res.ok) throw new Error("impostazioni non disponibili");
     const data = await res.json();
     settings = data.settings;
+    settingsLoadFailed = false;
     places = data.places || {};
     if (data.version) {
       $("#config-status").textContent = `Versione ${data.version}`;
     }
-  } catch { settings = null; }
+  } catch { settings = null; settingsLoadFailed = true; }
   renderConfig();
 }
 loadSettings();

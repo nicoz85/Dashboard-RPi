@@ -12,6 +12,13 @@ Nei giorni lavorativi alle **19:00** compare il popup **“È ora di uscire”**
 
 La grafica è ispirata all'e-ink: fondo grigio carta opaco, mai bianco luminoso, inchiostro morbido, filetti sottili, tipografia grande, un solo accento verde spento. Niente gradienti, ombre o animazioni continue: deve stare tra monitor e tastiera senza illuminare la scrivania o dare fastidio. Dalle 21:30 passa da sola a una modalità notte ancora più attenuata.
 
+Se il programma sul Raspberry non risponde compare l'avviso generale
+**Dashboard non risponde**: schermata intera se nessun dato è mai
+arrivato, banner discreto in alto se a schermo ci sono dati
+precedenti. Riprova da sola ogni 15 secondi oppure subito con
+**Riprova ora**; Config e i tre puntini (manutenzione, uscita al
+desktop) restano accessibili anche in errore.
+
 > Per ora calendario e attività mostrano **dati demo** (etichettati come tali), mentre il meteo è reale. Il collegamento a Google Calendar e Google Tasks è una fase successiva, già predisposta ma non ancora attiva: vedi [docs/google-setup.md](docs/google-setup.md).
 >
 > Le istruzioni complete e semplici per installare la dashboard sul Raspberry Pi sono anche nel file di testo [INSTALLAZIONE.txt](INSTALLAZIONE.txt).

@@ -376,6 +376,69 @@ class HttpSmokeTests(unittest.TestCase):
                 server.shutdown()
 
 
+
+class DashboardErrorNoticeTest(unittest.TestCase):
+    """Avviso generale "Dashboard non risponde" (errore /api/state)."""
+
+    def _files(self):
+        root = Path(__file__).resolve().parent.parent
+        return (
+            (root / "static/index.html").read_text(encoding="utf-8"),
+            (root / "static/app.js").read_text(encoding="utf-8"),
+            (root / "static/style.css").read_text(encoding="utf-8"),
+        )
+
+    def test_generic_text_and_no_external_links(self):
+        html, _js, _css = self._files()
+        self.assertIn(
+            '<h1 id="dashboard-error-title">Dashboard non risponde</h1>',
+            html)
+        self.assertIn("Il programma sul Raspberry non è raggiungibile", html)
+        self.assertIn("Riprovo tra poco, da solo.", html)
+        self.assertIn("dati precedenti a schermo, riprovo tra poco", html)
+        self.assertIn("dashboard-error-art", html)
+        self.assertIn("dashboard-error-cross", html)
+        notice = html.split('id="dashboard-error-banner"')[1].split(
+            'id="maintenance"')[0]
+        self.assertNotIn("http", notice)
+        self.assertNotIn("<a ", notice)
+        self.assertNotIn("Dashboard RPi", notice)
+
+    def test_screen_vs_banner_and_auto_retry(self):
+        _html, js, css = self._files()
+        self.assertNotIn("  } catch {\n  }\n}\nloadState();", js)
+        self.assertIn("showDashboardError();", js)
+        self.assertIn("const DASHBOARD_RETRY_SECONDS = 15;", js)
+        self.assertIn("scheduleDashboardRetry();", js)
+        self.assertIn("setInterval(loadState, 5 * 60 * 1000)", js)
+        self.assertIn("if (!hasLoadedState && !dashboardErrorDismissed)", js)
+        self.assertIn("hasLoadedState = true;", js)
+        self.assertIn("clearDashboardError();", js)
+        self.assertIn("#dashboard-error-banner", css)
+        self.assertIn("bottom: var(--nav-h);", css)
+        self.assertIn("if (loadStateInFlight) return false;", js)
+        self.assertIn("ctrl.abort(), 20000", js)
+
+    def test_touch_recovery_config_and_maintenance(self):
+        html, js, _css = self._files()
+        for element_id in ("dashboard-error-retry",
+                           "dashboard-error-banner-retry",
+                           "dashboard-error-config",
+                           "dashboard-error-maintenance"):
+            self.assertIn(f'id="{element_id}"', html)
+        self.assertIn("Riprova ora", html)
+        self.assertIn("••• Manutenzione", html)
+        # Navigazione statica presente da subito, prima dei dati.
+        self.assertIn('id="maintenance-open"', html)
+        self.assertIn('data-page="3">Config</button>', html)
+        self.assertIn("config-retry-settings", js)
+        self.assertIn("Config non raggiungibile ora", js)
+        self.assertIn("settingsLoadFailed = true", js)
+        self.assertIn("Uscita non riuscita: il programma sul Raspberry", js)
+        self.assertIn("style.css?v=20261228-non-risponde", html)
+        self.assertIn("app.js?v=20261228-non-risponde", html)
+
+
 if __name__ == "__main__":
     unittest.main()
 

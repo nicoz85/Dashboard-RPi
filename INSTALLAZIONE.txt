@@ -511,6 +511,18 @@ Schermo con desktop invece della dashboard:
   Lo script puo' essere ripetuto senza perdere configurazione e
   attivita'.
 
+Avviso "Dashboard non risponde":
+
+Se il programma sul Raspberry non risponde compare questo avviso:
+schermata intera se nessun dato e' mai arrivato, oppure una striscia
+discreta in alto se a schermo ci sono dati precedenti. La dashboard
+riprova da sola ogni 15 secondi; col pulsante "Riprova ora" si
+riprova subito. Config e i tre puntini in basso restano toccabili
+anche in errore, quindi si puo' sempre aprire la manutenzione e
+uscire al desktop; se anche l'uscita non riesce, la manutenzione lo
+dice in parole semplici e il pulsante torna attivo (in quel caso
+riavvia il Raspberry).
+
 Dashboard non raggiungibile o pagina bianca:
 
 - controllare lo stato del servizio:

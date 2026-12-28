@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Dashboard</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=20261228-non-risponde">
 </head>
 <body>
   <div id="dimmer" aria-hidden="true"></div>
@@ -118,6 +118,38 @@
     <span class="sleep-hint">tocca per riaccendere</span>
   </div>
 
+  <!-- Avviso generale: il programma sul Raspberry non risponde.
+       Schermata intera solo se nessun dato e' mai arrivato; se a
+       schermo ci sono dati precedenti resta il banner discreto.
+       La barra pagine sotto resta sempre toccabile (Config, tre
+       puntini), quindi l'avviso si ferma sopra di essa. -->
+  <div id="dashboard-error-banner" hidden role="alert">
+    <span class="dashboard-error-banner-text"><strong>Dashboard non risponde</strong> · dati precedenti a schermo, riprovo tra poco.</span>
+    <button type="button" id="dashboard-error-banner-retry">Riprova ora</button>
+  </div>
+
+  <section id="dashboard-error" hidden role="alertdialog"
+           aria-labelledby="dashboard-error-title"
+           aria-describedby="dashboard-error-subtitle">
+    <div class="dashboard-error-card">
+      <svg class="dashboard-error-art" viewBox="0 0 120 120" aria-hidden="true">
+        <rect x="16" y="22" width="88" height="58" rx="9" class="dashboard-error-screen"/>
+        <path d="M40 40 L80 62 M80 40 L40 62" class="dashboard-error-cross"/>
+        <path d="M60 80 v12" class="dashboard-error-stand"/>
+        <path d="M38 104 h15 M67 104 h15" class="dashboard-error-stand"/>
+      </svg>
+      <h1 id="dashboard-error-title">Dashboard non risponde</h1>
+      <p id="dashboard-error-subtitle">Il programma sul Raspberry non è raggiungibile.<br>Riprovo tra poco, da solo.</p>
+      <div class="dashboard-error-actions">
+        <button type="button" id="dashboard-error-retry" class="primary">Riprova ora</button>
+        <button type="button" id="dashboard-error-config">Config</button>
+        <button type="button" id="dashboard-error-maintenance"
+                aria-label="Manutenzione, esci dalla dashboard">••• Manutenzione</button>
+      </div>
+      <p class="dashboard-error-hint">Config e i tre puntini restano accessibili: da lì puoi anche uscire al desktop.</p>
+    </div>
+  </section>
+
   <!-- MANUTENZIONE: uscita dal kiosk solo col touch, senza tastiera -->
   <div id="maintenance" class="leave-popup" hidden role="dialog" aria-labelledby="maintenance-title">
     <div class="leave-card">
@@ -179,6 +211,6 @@
     <button type="button" id="maintenance-open" aria-label="Manutenzione, esci dalla dashboard">•••</button>
   </nav>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=20261228-non-risponde"></script>
 </body>
 </html>
