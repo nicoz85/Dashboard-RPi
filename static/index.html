@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Dashboard</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261228-non-risponde">
+  <link rel="stylesheet" href="/static/style.css?v=20261228-puntino">
 </head>
 <body>
   <div id="dimmer" aria-hidden="true"></div>
@@ -15,7 +15,7 @@
       <section class="page" id="page-home" aria-label="Home">
         <header class="meta">
           <span id="home-place">Como</span>
-          <span class="meta-right"><span id="net-status"><span class="net-dot"></span><span class="net-label">Connessione…</span></span><span id="demo-badge" class="badge" hidden>dati demo</span></span>
+          <span class="meta-right"><span id="demo-badge" class="badge" hidden>dati demo</span></span>
         </header>
         <div id="leave-banner" class="leave-banner" hidden></div>
         <div class="home-grid">
@@ -203,6 +203,7 @@
     <button type="button" id="scroll-down" aria-label="Scorri giù">▼</button>
   </div>
 
+  <div id="net-status" class="checking" role="status" aria-label="Connessione internet: controllo in corso" title="Connessione internet: controllo in corso"></div>
   <nav id="nav" aria-label="Pagine">
     <button type="button" data-page="0" class="active">Home</button>
     <button type="button" data-page="1">Calendario</button>
@@ -211,6 +212,6 @@
     <button type="button" id="maintenance-open" aria-label="Manutenzione, esci dalla dashboard">•••</button>
   </nav>
 
-  <script src="/static/app.js?v=20261228-non-risponde"></script>
+  <script src="/static/app.js?v=20261228-puntino"></script>
 </body>
 </html>

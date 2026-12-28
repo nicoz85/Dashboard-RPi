@@ -1282,18 +1282,24 @@ $("#place-form").addEventListener("submit", async (e) => {
   }
 })();
 
-/* Indicatore Online/Offline: controllo backend ogni 30 secondi,
-   piu' reazione immediata agli eventi online/offline del browser. */
+/* Puntino connessione verde/rosso in fondo alla barra pagine:
+   controllo vero backend ogni 30 secondi, piu' reazione immediata
+   agli eventi online/offline del browser. Nessuna scritta a schermo:
+   lo stato resta in title e aria-label. */
 async function refreshNetStatus() {
   const el = $("#net-status");
   if (!el) return;
+  const set = (online) => {
+    el.className = online ? "online" : "offline";
+    el.title = online ? "Connessione internet attiva"
+                      : "Connessione internet non attiva";
+    el.setAttribute("aria-label", el.title);
+  };
   try {
     const data = await (await fetch("/api/online", { cache: "no-store" })).json();
-    el.className = data.online ? "online" : "offline";
-    el.querySelector(".net-label").textContent = data.online ? "Online" : "Offline";
+    set(Boolean(data.online));
   } catch {
-    el.className = "offline";
-    el.querySelector(".net-label").textContent = "Offline";
+    set(false);
   }
 }
 refreshNetStatus();

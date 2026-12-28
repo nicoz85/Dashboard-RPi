@@ -352,12 +352,20 @@ li.done .task-title { color: var(--muted); text-decoration: line-through; text-d
 .place-result-btn:active { background: var(--accent); color: var(--paper); }
 .home-value { font-size: 26px; font-weight: 600; padding: 4px 0 2px; }
 
-/* Indicatore connessione in home, in alto a destra. */
-#net-status { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; }
-#net-status .net-dot { width: 9px; height: 9px; border-radius: 50%;
-  background: var(--muted); display: inline-block; }
-#net-status.online .net-dot { background: var(--accent); }
-#net-status.offline .net-dot { background: #8a3b2e; }
+/* Indicatore connessione: solo puntino verde/rosso in fondo a destra
+   della barra pagine, come Lario-Wall. Spazio riservato in barra
+   (padding-right) e pointer-events none: i tocchi sulla navigazione,
+   tre puntini inclusi, non vengono mai intercettati. */
+#nav { padding-right: 38px; }
+#net-status {
+  position: fixed; right: 14px; bottom: calc((var(--nav-h) - 12px) / 2);
+  z-index: 31; width: 12px; height: 12px; border-radius: 50%;
+  background: #8a8a80; box-shadow: 0 0 0 2px rgba(0,0,0,.18);
+  pointer-events: none;
+}
+#net-status.online { background: #3f9e4d; }
+#net-status.offline { background: #c0392b; }
+#net-status.checking { opacity: .55; }
 
 /* Registro aggiornamento in manutenzione/Config */
 .update-log { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
