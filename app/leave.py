@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -225,11 +226,22 @@ class LeaveService:
             return self._weather_cache
         leave = self.config["leave_reminder"]
         try:
-            departure = summarize_point(
-                leave["from"]["name"], self._point_payload(leave["from"]), now)
-            arrival = summarize_point(
-                leave["to"]["name"], self._point_payload(leave["to"]), now)
-            travel = self.travel()
+            # Partenza, arrivo e traffico in parallelo: in sequenza
+            # tre timeout da 8s superavano l'attesa frontend di
+            # /api/state proprio nella fascia del popup uscita.
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                departure_future = pool.submit(
+                    lambda: summarize_point(
+                        leave["from"]["name"],
+                        self._point_payload(leave["from"]), now))
+                arrival_future = pool.submit(
+                    lambda: summarize_point(
+                        leave["to"]["name"],
+                        self._point_payload(leave["to"]), now))
+                travel_future = pool.submit(self.travel)
+                departure = departure_future.result()
+                arrival = arrival_future.result()
+                travel = travel_future.result()
             result = {
                 "available": True,
                 "departure": departure,

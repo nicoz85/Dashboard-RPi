@@ -3,6 +3,7 @@ import json
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.request
 from datetime import datetime
@@ -18,6 +19,7 @@ from app.config import (DEFAULT_CONFIG, apply_settings, deep_merge,
 from app.google_integration import google_status, normalize_google_event, normalize_google_task
 from app.display import DisplayControl
 from app.holidays import easter_sunday, italian_holidays
+from app.lake_air import LakeAirService
 from app.leave import (LeaveService, is_leave_day, route_message,
                        summarize_point, tomorrow_line)
 from app.server import Dashboard, make_handler, rank_places
@@ -378,7 +380,7 @@ class HttpSmokeTests(unittest.TestCase):
 
 
 class DashboardErrorNoticeTest(unittest.TestCase):
-    """Avviso generale "Dashboard non risponde" (errore /api/state)."""
+    """Avviso generale: solo se fallisce anche /api/health."""
 
     def _files(self):
         root = Path(__file__).resolve().parent.parent
@@ -418,6 +420,16 @@ class DashboardErrorNoticeTest(unittest.TestCase):
         self.assertIn("bottom: var(--nav-h);", css)
         self.assertIn("if (loadStateInFlight) return false;", js)
         self.assertIn("ctrl.abort(), 20000", js)
+        # Dati lenti/rotti ma backend vivo: niente banner falso.
+        self.assertIn("async function dashboardHealthOk()", js)
+        self.assertIn('fetch("/api/health"', js)
+        self.assertIn("if (await dashboardHealthOk())", js)
+        # Banner cancellato appena /api/state risponde, prima dei
+        # disegni; ogni pagina renderizzata isolata.
+        self.assertLess(js.index("clearDashboardError();\n    safeRender"),
+                        js.index("safeRender(() => renderWeather"))
+        self.assertIn("function safeRender(fn)", js)
+        self.assertIn("safeRender(() => renderCalendar(state.calendar))", js)
 
     def test_touch_recovery_config_and_maintenance(self):
         html, js, _css = self._files()
@@ -436,7 +448,114 @@ class DashboardErrorNoticeTest(unittest.TestCase):
         self.assertIn("settingsLoadFailed = true", js)
         self.assertIn("Uscita non riuscita: il programma sul Raspberry", js)
         self.assertIn("style.css?v=20261228-puntino", html)
-        self.assertIn("app.js?v=20261228-puntino", html)
+        self.assertIn("app.js?v=20261228-salute", html)
+
+
+
+class StateHealthTests(unittest.TestCase):
+    """Sezioni /api/state in parallelo e isolate, timeout contenuti."""
+
+    def test_state_sections_parallel_and_isolated(self):
+        config = json.loads(json.dumps(DEFAULT_CONFIG))
+        with tempfile.TemporaryDirectory() as tmp:
+            dashboard = Dashboard(config, data_dir=Path(tmp))
+
+            def slow(value):
+                def load():
+                    time.sleep(0.25)
+                    return value
+                return load
+
+            def broken():
+                raise RuntimeError("fonte rotta")
+
+            dashboard.weather.get = slow({"available": True})
+            dashboard.lake_air.air = slow({"available": True})
+            dashboard.lake_air.lake = broken
+            dashboard.calendar = slow({"source": "none", "events": [],
+                                       "calendars": [], "days": []})
+            dashboard.tasks.list = slow([])
+            dashboard.leave_payload = slow({"active_today": False,
+                                            "summary": None})
+            started = time.monotonic()
+            state = dashboard.state()
+            elapsed = time.monotonic() - started
+            # Cinque sezioni lente da 0,25s: in sequenza >1,25s.
+            self.assertLess(elapsed, 0.9)
+            self.assertTrue(state["weather"]["available"])
+            # La sezione rotta degrada da sola, le altre restano.
+            self.assertEqual(state["lake"],
+                             {"available": False, "stale": True})
+            self.assertIn("config", state)
+            self.assertIn("google", state)
+
+    def test_lake_air_timeouts_capped_at_eight_seconds(self):
+        config = json.loads(json.dumps(DEFAULT_CONFIG))
+        seen = []
+
+        class Response:
+            def __init__(self, payload):
+                self.payload = payload
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps(self.payload).encode()
+
+        def opener(request, timeout=None):
+            seen.append(timeout)
+            if "air-quality" in request.full_url:
+                return Response({"current": {"european_aqi": 10}})
+            return Response([{"stato": "VA", "valore": "120",
+                              "data": "2026-12-28T00:00:00"}])
+
+        service = LakeAirService(config, opener=opener)
+        self.assertTrue(service.air()["available"])
+        self.assertTrue(service.lake()["available"])
+        self.assertEqual(seen, [8, 8])
+
+    def test_leave_summary_loads_in_parallel(self):
+        config = json.loads(json.dumps(DEFAULT_CONFIG))
+        config["leave_reminder"]["tomtom_api_key"] = "chiave-di-prova"
+
+        class Response:
+            def __init__(self, payload):
+                self.payload = payload
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps(self.payload).encode()
+
+        def opener(request, timeout=None):
+            time.sleep(0.25)
+            if "tomtom" in request.full_url:
+                return Response({"routes": [{"summary": {
+                    "travelTimeInSeconds": 1800,
+                    "lengthInMeters": 30000}}]})
+            return Response({"current": {"temperature_2m": 5,
+                                         "apparent_temperature": 3,
+                                         "weather_code": 1},
+                             "hourly": {}})
+
+        service = LeaveService(config, opener=opener)
+        started = time.monotonic()
+        summary = service.summary(
+            datetime(2026, 12, 28, 18, 30,
+                     tzinfo=ZoneInfo("Europe/Rome")))
+        elapsed = time.monotonic() - started
+        # Tre chiamate da 0,25s: in sequenza 0,75s.
+        self.assertLess(elapsed, 0.6)
+        self.assertTrue(summary["available"])
+        self.assertTrue(summary["travel"]["available"])
 
 
 if __name__ == "__main__":
