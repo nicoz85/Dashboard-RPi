@@ -379,8 +379,8 @@ class HttpSmokeTests(unittest.TestCase):
 
 
 
-class DashboardErrorNoticeTest(unittest.TestCase):
-    """Avviso generale: solo se fallisce anche /api/health."""
+class NoErrorBannerTest(unittest.TestCase):
+    """Niente schermata/banner "non risponde" (rimosso 29/12/2026)."""
 
     def _files(self):
         root = Path(__file__).resolve().parent.parent
@@ -390,66 +390,47 @@ class DashboardErrorNoticeTest(unittest.TestCase):
             (root / "static/style.css").read_text(encoding="utf-8"),
         )
 
-    def test_generic_text_and_no_external_links(self):
-        html, _js, _css = self._files()
-        self.assertIn(
-            '<h1 id="dashboard-error-title">Dashboard non risponde</h1>',
-            html)
-        self.assertIn("Il programma sul Raspberry non è raggiungibile", html)
-        self.assertIn("Riprovo tra poco, da solo.", html)
-        self.assertIn("dati precedenti a schermo, riprovo tra poco", html)
-        self.assertIn("dashboard-error-art", html)
-        self.assertIn("dashboard-error-cross", html)
-        notice = html.split('id="dashboard-error-banner"')[1].split(
-            'id="maintenance"')[0]
-        self.assertNotIn("http", notice)
-        self.assertNotIn("<a ", notice)
-        self.assertNotIn("Dashboard RPi", notice)
+    def test_banner_absent_everywhere(self):
+        html, js, css = self._files()
+        for text in (html, js, css):
+            self.assertNotIn("Dashboard non risponde", text)
+            self.assertNotIn("dashboard-error", text)
+        self.assertNotIn("showDashboardError", js)
+        self.assertNotIn("dashboardHealthOk", js)
 
-    def test_screen_vs_banner_and_auto_retry(self):
-        _html, js, css = self._files()
-        self.assertNotIn("  } catch {\n  }\n}\nloadState();", js)
-        self.assertIn("showDashboardError();", js)
+    def test_silent_retry_and_config_checks_stay(self):
+        html, js, _css = self._files()
         self.assertIn("const DASHBOARD_RETRY_SECONDS = 15;", js)
         self.assertIn("scheduleDashboardRetry();", js)
         self.assertIn("setInterval(loadState, 5 * 60 * 1000)", js)
-        self.assertIn("if (!hasLoadedState && !dashboardErrorDismissed)", js)
-        self.assertIn("hasLoadedState = true;", js)
-        self.assertIn("clearDashboardError();", js)
-        self.assertIn("#dashboard-error-banner", css)
-        self.assertIn("bottom: var(--nav-h);", css)
-        self.assertIn("if (loadStateInFlight) return false;", js)
-        self.assertIn("ctrl.abort(), 20000", js)
-        # Dati lenti/rotti ma backend vivo: niente banner falso.
-        self.assertIn("async function dashboardHealthOk()", js)
-        self.assertIn('fetch("/api/health"', js)
-        self.assertIn("if (await dashboardHealthOk())", js)
-        # Banner cancellato appena /api/state risponde, prima dei
-        # disegni; ogni pagina renderizzata isolata.
-        self.assertLess(js.index("clearDashboardError();\n    safeRender"),
-                        js.index("safeRender(() => renderWeather"))
         self.assertIn("function safeRender(fn)", js)
-        self.assertIn("safeRender(() => renderCalendar(state.calendar))", js)
-
-    def test_touch_recovery_config_and_maintenance(self):
-        html, js, _css = self._files()
-        for element_id in ("dashboard-error-retry",
-                           "dashboard-error-banner-retry",
-                           "dashboard-error-config",
-                           "dashboard-error-maintenance"):
-            self.assertIn(f'id="{element_id}"', html)
-        self.assertIn("Riprova ora", html)
-        self.assertIn("••• Manutenzione", html)
-        # Navigazione statica presente da subito, prima dei dati.
-        self.assertIn('id="maintenance-open"', html)
-        self.assertIn('data-page="3">Config</button>', html)
         self.assertIn("config-retry-settings", js)
         self.assertIn("Config non raggiungibile ora", js)
-        self.assertIn("settingsLoadFailed = true", js)
-        self.assertIn("Uscita non riuscita: il programma sul Raspberry", js)
-        self.assertIn("style.css?v=20261228-puntino", html)
-        self.assertIn("app.js?v=20261228-salute", html)
+        self.assertIn('id="maintenance-open"', html)
+        self.assertIn("style.css?v=20261229-nobanner", html)
+        self.assertIn("app.js?v=20261229-nobanner", html)
 
+
+class NoAutostartTest(unittest.TestCase):
+    """Niente avvio automatico su installazione, aggiornamento, lancio."""
+
+    def test_cleanup_in_all_scripts(self):
+        root = Path(__file__).resolve().parent.parent
+        for name in ("install.sh", "update.sh", "kiosk.sh"):
+            script = (root / "scripts" / name).read_text(encoding="utf-8")
+            self.assertIn(
+                "systemctl --user disable dashboard-rpi.service", script, name)
+            self.assertIn("autostart/dashboard-rpi-kiosk.desktop", script, name)
+            self.assertIn("autostart/dashboard-rpi.desktop", script, name)
+            self.assertIn("labwc/autostart", script, name)
+            self.assertNotIn("systemctl --user enable", script, name)
+
+    def test_launcher_opens_only_after_health(self):
+        root = Path(__file__).resolve().parent.parent
+        kiosk = (root / "scripts/kiosk.sh").read_text(encoding="utf-8")
+        self.assertIn("HEALTH_OK=1", kiosk)
+        self.assertLess(kiosk.index('if [ "$HEALTH_OK" -ne 1 ]'),
+                        kiosk.index('exec "$BROWSER"'))
 
 
 class StateHealthTests(unittest.TestCase):

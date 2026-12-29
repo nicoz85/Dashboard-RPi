@@ -46,7 +46,6 @@ WantedBy=default.target
 EOF
 
 systemctl --user daemon-reload
-systemctl --user disable dashboard-rpi.service >/dev/null 2>&1 || true
 systemctl --user start dashboard-rpi.service
 echo "Servizio dashboard-rpi avviato ora, senza avvio automatico, su http://127.0.0.1:8765"
 
@@ -54,7 +53,12 @@ echo "Servizio dashboard-rpi avviato ora, senza avvio automatico, su http://127.
 # 3) Niente avvio automatico: si lancia dal collegamento sul desktop,
 # cosi' sullo stesso Raspberry si puo' scegliere quale dashboard aprire.
 chmod +x scripts/*.sh
-rm -f "$HOME/.config/autostart/dashboard-rpi-kiosk.desktop"
+# Niente avvio automatico, su ogni percorso (installazione,
+# aggiornamento, lancio): disabilita il servizio al boot e rimuovi
+# le vecchie voci di autostart, cosi' al riavvio compare il desktop.
+systemctl --user disable dashboard-rpi.service >/dev/null 2>&1 || true
+rm -f "$HOME/.config/autostart/dashboard-rpi-kiosk.desktop" \
+      "$HOME/.config/autostart/dashboard-rpi.desktop"
 if [ -f "$HOME/.config/labwc/autostart" ]; then
   grep -v "Dashboard-RPi/scripts/kiosk.sh" "$HOME/.config/labwc/autostart" > "$HOME/.config/labwc/autostart.tmp" || true
   mv "$HOME/.config/labwc/autostart.tmp" "$HOME/.config/labwc/autostart"
@@ -109,7 +113,7 @@ fi
 
 echo
 echo "Installazione completata."
-echo "- Riavvia il Pi per vedere la dashboard a tutto schermo, oppure lancia ora:"
+echo "- Al riavvio compare il desktop, nessuna dashboard automatica. Lanciala dal collegamento Dashboard, oppure ora:"
 echo "    $PROJECT_DIR/scripts/kiosk.sh"
 echo "- Per aggiornare in futuro basta:"
 echo "    $PROJECT_DIR/scripts/update.sh"

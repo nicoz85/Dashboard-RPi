@@ -190,11 +190,11 @@ INSTALLAZIONE
    - crea la configurazione locale config.json, senza sovrascriverla se
      esiste gia';
    - prepara la cartella dei dati locali;
-   - registra il servizio dashboard-rpi, che avvia il programma della
-     dashboard a ogni accensione e lo riavvia in caso di chiusura
-     imprevista;
-   - imposta l'avvio automatico di Chromium a tutto schermo al login
-     grafico;
+   - registra il servizio dashboard-rpi per il programma della
+     dashboard, disabilitato al boot;
+   - rimuove le vecchie voci di autostart: niente avvio automatico,
+     al riavvio compare il desktop e la dashboard si lancia dal
+     collegamento sul desktop;
    - se trova il controllo della retroilluminazione del pannello,
      chiede la password sudo per impostare i permessi dello standby
      serale (gruppo video). Se non riesce, lo standby usa comunque
@@ -511,17 +511,12 @@ Schermo con desktop invece della dashboard:
   Lo script puo' essere ripetuto senza perdere configurazione e
   attivita'.
 
-Avviso "Dashboard non risponde":
+Dati che non arrivano:
 
-Se il programma sul Raspberry non risponde compare questo avviso:
-schermata intera se nessun dato e' mai arrivato, oppure una striscia
-discreta in alto se a schermo ci sono dati precedenti. La dashboard
-riprova da sola ogni 15 secondi; col pulsante "Riprova ora" si
-riprova subito. Config e i tre puntini in basso restano toccabili
-anche in errore, quindi si puo' sempre aprire la manutenzione e
-uscire al desktop; se anche l'uscita non riesce, la manutenzione lo
-dice in parole semplici e il pulsante torna attivo (in quel caso
-riavvia il Raspberry).
+Niente schermate o banner di errore: la dashboard tiene a schermo
+gli ultimi dati e riprova in silenzio ogni 15 secondi. Lo stato
+connessione e' il pallino verde/rosso in fondo alla barra pagine;
+le verifiche stanno in Config e nei tre puntini (manutenzione).
 
 Dashboard non raggiungibile o pagina bianca:
 

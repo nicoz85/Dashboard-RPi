@@ -12,12 +12,10 @@ Nei giorni lavorativi alle **19:00** compare il popup **“È ora di uscire”**
 
 La grafica è ispirata all'e-ink: fondo grigio carta opaco, mai bianco luminoso, inchiostro morbido, filetti sottili, tipografia grande, un solo accento verde spento. Niente gradienti, ombre o animazioni continue: deve stare tra monitor e tastiera senza illuminare la scrivania o dare fastidio. Dalle 21:30 passa da sola a una modalità notte ancora più attenuata.
 
-Se il programma sul Raspberry non risponde compare l'avviso generale
-**Dashboard non risponde**: schermata intera se nessun dato è mai
-arrivato, banner discreto in alto se a schermo ci sono dati
-precedenti. Riprova da sola ogni 15 secondi oppure subito con
-**Riprova ora**; Config e i tre puntini (manutenzione, uscita al
-desktop) restano accessibili anche in errore.
+Se i dati non arrivano, la dashboard riprova in silenzio ogni 15
+secondi tenendo a schermo gli ultimi dati: niente schermate o
+banner di errore. Lo stato connessione è il pallino verde/rosso in
+fondo alla barra pagine; le verifiche stanno in Config.
 
 > Per ora calendario e attività mostrano **dati demo** (etichettati come tali), mentre il meteo è reale. Il collegamento a Google Calendar e Google Tasks è una fase successiva, già predisposta ma non ancora attiva: vedi [docs/google-setup.md](docs/google-setup.md).
 >
@@ -66,10 +64,10 @@ sudo reboot
 Lo script di installazione:
 
 - crea `config.json` dai valori di esempio (Como, fuso `Europe/Rome`, dati demo) senza mai sovrascriverlo se esiste già;
-- registra un servizio systemd utente (`dashboard-rpi`) che avvia il backend a ogni accensione e lo riavvia se si chiude;
-- imposta l'avvio automatico di Chromium a tutto schermo al login grafico (funziona sia con il nuovo ambiente labwc/Wayland sia con X11).
+- registra un servizio systemd utente (`dashboard-rpi`) per il backend, disabilitato al boot;
+- rimuove le vecchie voci di autostart: niente avvio automatico, si lancia dal collegamento sul desktop.
 
-Dopo il riavvio la dashboard compare a tutto schermo. Per uscire dal kiosk senza tastiera: tocca **•••** nella barra in basso, poi **Esci al desktop**. Con una tastiera collegata funziona anche `Alt+F4`.
+Al riavvio compare il desktop, nessuna dashboard automatica. Per uscire dal kiosk senza tastiera: tocca **•••** nella barra in basso, poi **Esci al desktop**. Con una tastiera collegata funziona anche `Alt+F4`.
 
 Consiglio pratico: in `sudo raspi-config` → *Display Options* disattiva lo spegnimento schermo (screen blanking), così la dashboard resta sempre visibile.
 

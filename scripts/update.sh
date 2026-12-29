@@ -144,6 +144,17 @@ VERSION_AFTER="$(git rev-parse --short HEAD 2>/dev/null || true)"
 # Il controllo "aggiornamento disponibile" va rifatto da zero.
 rm -f "$DATA_DIR/update-check.json"
 
+# Niente avvio automatico, su ogni percorso (installazione,
+# aggiornamento, lancio): disabilita il servizio al boot e rimuovi
+# le vecchie voci di autostart, cosi' al riavvio compare il desktop.
+systemctl --user disable dashboard-rpi.service >/dev/null 2>&1 || true
+rm -f "$HOME/.config/autostart/dashboard-rpi-kiosk.desktop" \
+      "$HOME/.config/autostart/dashboard-rpi.desktop"
+if [ -f "$HOME/.config/labwc/autostart" ]; then
+  grep -v "Dashboard-RPi/scripts/kiosk.sh" "$HOME/.config/labwc/autostart" > "$HOME/.config/labwc/autostart.tmp" || true
+  mv "$HOME/.config/labwc/autostart.tmp" "$HOME/.config/labwc/autostart"
+fi
+
 RESTARTED=0
 if command -v systemctl >/dev/null 2>&1 \
    && systemctl --user list-unit-files "$SERVICE.service" >/dev/null 2>&1; then

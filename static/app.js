@@ -12,17 +12,11 @@ if (location.hash === "#tasks") page = 2;
 let config = null;
 let autoHomeTimer = null;
 let lastCalendar = null;
-/* Avviso generale "Dashboard non risponde": solo se anche il
-   controllo salute /api/health fallisce. Una fonte dati lenta o
-   una pagina che non si disegna non dichiarano morta la dashboard:
-   dati precedenti restano a schermo e si riprova ogni 15 secondi
-   (il giro normale resta ogni 5 minuti). Se il programma e' vivo
-   ma non e' ancora arrivato nessun dato, niente schermata d'errore:
-   si riprova da soli. */
+/* Niente schermata/banner "non risponde" (rimosso 29/12/2026:
+   falsi allarmi sopra pagine funzionanti). Se i dati non arrivano
+   si riprova in silenzio ogni 15 secondi; lo stato connessione
+   resta il pallino Online/Offline, le verifiche in Config. */
 const DASHBOARD_RETRY_SECONDS = 15;
-let hasLoadedState = false;
-let dashboardError = false;
-let dashboardErrorDismissed = location.hash === "#config";
 let dashboardRetryTimer = null;
 let loadStateInFlight = false;
 /* Filtro calendario: "all" oppure l'ID di un solo calendario.
@@ -281,7 +275,7 @@ let autoSlideTimer = null;
 function autoSlideBlocked() {
   const configPage = HASHES.indexOf("#config");
   if (page === configPage) return true;
-  for (const sel of ["#maintenance", "#leave-popup", "#sleep-overlay", "#place-editor", "#dashboard-error"]) {
+  for (const sel of ["#maintenance", "#leave-popup", "#sleep-overlay", "#place-editor"]) {
     const el = $(sel);
     if (el && !el.hidden) return true;
   }
@@ -501,84 +495,18 @@ function renderTasks(tasks) {
 }
 
 /* ---------------- Dati ---------------- */
-function setDashboardRetryBusy(busy) {
-  for (const sel of ["#dashboard-error-retry",
-                     "#dashboard-error-banner-retry"]) {
-    const btn = $(sel);
-    if (!btn) continue;
-    btn.disabled = busy;
-    btn.textContent = busy ? "Riprovo…" : "Riprova ora";
-  }
-}
 function scheduleDashboardRetry() {
   clearTimeout(dashboardRetryTimer);
   dashboardRetryTimer = setTimeout(
     () => { loadState(); }, DASHBOARD_RETRY_SECONDS * 1000);
 }
-function showDashboardError() {
-  dashboardError = true;
-  const screen = $("#dashboard-error");
-  const banner = $("#dashboard-error-banner");
-  if (!hasLoadedState && !dashboardErrorDismissed) {
-    screen.hidden = false; banner.hidden = true;
-  } else {
-    // Dati precedenti (o Config aperta dall'utente): banner discreto,
-    // le pagine sotto restano leggibili e toccabili.
-    screen.hidden = true; banner.hidden = false;
-  }
-  document.body.classList.toggle(
-    "dashboard-banner-visible", !banner.hidden);
-  scheduleDashboardRetry();
-}
-function clearDashboardError() {
-  dashboardError = false;
-  dashboardErrorDismissed = false;
-  clearTimeout(dashboardRetryTimer);
-  $("#dashboard-error").hidden = true;
-  $("#dashboard-error-banner").hidden = true;
-  document.body.classList.remove("dashboard-banner-visible");
-}
-function dismissDashboardErrorScreen() {
-  if (!dashboardError || hasLoadedState) return;
-  dashboardErrorDismissed = true;
-  $("#dashboard-error").hidden = true;
-  $("#dashboard-error-banner").hidden = false;
-  document.body.classList.add("dashboard-banner-visible");
-}
-$("#dashboard-error-retry").addEventListener("click", () => loadState());
-$("#dashboard-error-banner-retry").addEventListener(
-  "click", () => loadState());
-$("#dashboard-error-config").addEventListener("click", () => {
-  dismissDashboardErrorScreen();
-  goTo(HASHES.indexOf("#config"));
-  // Config non deve restare bloccata da /api/state: le impostazioni
-  // si ricaricano per conto loro.
-  loadSettings();
-});
-$("#dashboard-error-maintenance").addEventListener("click", () => {
-  const maint = $("#maintenance-open");
-  if (maint) maint.click();
-  else $("#maintenance").hidden = false;
-});
-
-async function dashboardHealthOk() {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 2500);
-  try {
-    const res = await fetch("/api/health",
-      { cache: "no-store", signal: ctrl.signal });
-    return res.ok;
-  } catch { return false; }
-  finally { clearTimeout(timer); }
-}
 function safeRender(fn) {
-  // Una pagina rotta non deve accendere il banner generale.
+  // Una pagina rotta non deve bloccare le altre.
   try { fn(); } catch { /* le altre pagine restano vive */ }
 }
 async function loadState() {
   if (loadStateInFlight) return false;
   loadStateInFlight = true;
-  if (dashboardError) setDashboardRetryBusy(true);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 20000);
   try {
@@ -587,9 +515,7 @@ async function loadState() {
     if (!response.ok) throw new Error(response.status);
     const state = await response.json();
     config = state.config;
-    // Backend ha risposto: banner via subito, prima dei disegni.
-    hasLoadedState = true;
-    clearDashboardError();
+    clearTimeout(dashboardRetryTimer);
     safeRender(() => { setFormatters(config.timezone); lastMinute = ""; tickClock(); });
     safeRender(() => { $("#home-place").textContent = config.location_name; });
     safeRender(() => { $("#demo-badge").hidden = true; });
@@ -606,18 +532,13 @@ async function loadState() {
     safeRender(checkSleep);
     return true;
   } catch {
-    // Dati lenti/rotti ma programma vivo: niente banner falso.
-    if (await dashboardHealthOk()) {
-      clearDashboardError();
-      scheduleDashboardRetry();
-    } else {
-      showDashboardError();
-    }
+    // Niente avviso a schermo: dati precedenti restano, riprova
+    // silenziosa tra poco (il giro normale resta ogni 5 minuti).
+    scheduleDashboardRetry();
     return false;
   } finally {
     clearTimeout(timer);
     loadStateInFlight = false;
-    setDashboardRetryBusy(false);
   }
 }
 loadState();

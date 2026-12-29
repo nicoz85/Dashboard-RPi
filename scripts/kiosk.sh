@@ -3,14 +3,32 @@
 set -euo pipefail
 URL="${DASHBOARD_URL:-http://127.0.0.1:8765}"
 
+# Niente avvio automatico, su ogni percorso (installazione,
+# aggiornamento, lancio): disabilita il servizio al boot e rimuovi
+# le vecchie voci di autostart, cosi' al riavvio compare il desktop.
+systemctl --user disable dashboard-rpi.service >/dev/null 2>&1 || true
+rm -f "$HOME/.config/autostart/dashboard-rpi-kiosk.desktop" \
+      "$HOME/.config/autostart/dashboard-rpi.desktop"
+if [ -f "$HOME/.config/labwc/autostart" ]; then
+  grep -v "Dashboard-RPi/scripts/kiosk.sh" "$HOME/.config/labwc/autostart" > "$HOME/.config/labwc/autostart.tmp" || true
+  mv "$HOME/.config/labwc/autostart.tmp" "$HOME/.config/labwc/autostart"
+fi
+
 # Avvia il backend solo ora, su richiesta: niente avvio automatico.
 systemctl --user start dashboard-rpi.service >/dev/null 2>&1 || true
 
-# Aspetta che il backend risponda (massimo ~30 secondi).
+# Aspetta che il backend risponda (massimo ~30 secondi) e apri
+# Chromium solo se il controllo salute riesce: mai una pagina morta.
+HEALTH_OK=0
 for _ in $(seq 1 30); do
-  if curl -fs "$URL/api/health" >/dev/null 2>&1; then break; fi
+  if curl -fs "$URL/api/health" >/dev/null 2>&1; then HEALTH_OK=1; break; fi
   sleep 1
 done
+if [ "$HEALTH_OK" -ne 1 ]; then
+  echo "Il programma della dashboard non risponde su $URL: non apro Chromium." >&2
+  echo "Controlla con: systemctl --user status dashboard-rpi" >&2
+  exit 1
+fi
 
 BROWSER=""
 for candidate in chromium-browser chromium google-chrome; do
